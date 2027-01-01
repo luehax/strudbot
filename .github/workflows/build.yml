@@ -440,7 +440,7 @@ jobs:
 
                   Connection connection = new Connection(PacketFlow.SERVERBOUND);
                   connection.channel = new EmbeddedChannel();
-                  CommonListenerCookie cookie = new CommonListenerCookie(profile, initialPing, ClientInformation.createDefault(), false);
+                  CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
                   BotPacketListenerImpl listener = new BotPacketListenerImpl(server, connection, nmsPlayer, cookie, initialPing);
                   nmsPlayer.connection = listener;
 

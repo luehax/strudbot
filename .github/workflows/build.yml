@@ -83,6 +83,9 @@ jobs:
             tick-interval: 10
             use-rtp-on-spawn: true
             show-in-tab: true
+            show-in-server-list: true
+            min-ping: 28
+            max-ping: 88
             max-ah-price: 25000
             min-ah-price: 1500
 
@@ -108,6 +111,7 @@ jobs:
           cat << 'EOF' > src/main/java/net/strudsmp/bots/StrudBotsPlugin.java
           package net.strudsmp.bots;
 
+          import com.destroystokyo.paper.event.server.PaperServerListPingEvent;
           import net.strudsmp.bots.ai.BotBrain;
           import net.strudsmp.bots.bot.SurvivalBot;
           import net.strudsmp.bots.commands.BotCommandController;
@@ -115,32 +119,86 @@ jobs:
           import org.bukkit.command.Command;
           import org.bukkit.command.CommandSender;
           import org.bukkit.entity.Player;
+          import org.bukkit.event.EventHandler;
+          import org.bukkit.event.EventPriority;
+          import org.bukkit.event.Listener;
+          import org.bukkit.event.player.PlayerJoinEvent;
           import org.bukkit.plugin.java.JavaPlugin;
           import org.jetbrains.annotations.NotNull;
 
           import java.util.*;
           import java.util.concurrent.ConcurrentHashMap;
 
-          public class StrudBotsPlugin extends JavaPlugin {
+          public class StrudBotsPlugin extends JavaPlugin implements Listener {
 
               private final Map<String, SurvivalBot> bots = new ConcurrentHashMap<>();
               private final Map<String, BotBrain> brains = new ConcurrentHashMap<>();
               private BotCommandController commandController;
               private int tickTaskId = -1;
+              private int tickCounter = 0;
 
               @Override
               public void onEnable() {
                   saveDefaultConfig();
                   this.commandController = new BotCommandController(this);
+                  Bukkit.getPluginManager().registerEvents(this, this);
 
                   long interval = getConfig().getLong("settings.tick-interval", 10L);
                   this.tickTaskId = Bukkit.getScheduler().scheduleSyncRepeatingTask(this, () -> {
+                      tickCounter++;
                       for (BotBrain brain : brains.values()) {
                           brain.tick();
+                      }
+                      if (tickCounter % 20 == 0) {
+                          for (SurvivalBot bot : bots.values()) {
+                              bot.jitterPing();
+                          }
                       }
                   }, 40L, interval);
 
                   getLogger().info("StrudBots enabled (OP-only mode).");
+              }
+
+              @EventHandler(priority = EventPriority.HIGH)
+              public void onServerListPing(PaperServerListPingEvent event) {
+                  if (!getConfig().getBoolean("settings.show-in-server-list", true) || bots.isEmpty()) return;
+
+                  Set<UUID> existingIds = new HashSet<>();
+                  for (PaperServerListPingEvent.ListedPlayerInfo info : event.getListedPlayers()) {
+                      existingIds.add(info.id());
+                  }
+
+                  int missingBots = 0;
+                  for (SurvivalBot bot : bots.values()) {
+                      if (existingIds.add(bot.getUniqueId())) {
+                          event.getListedPlayers().add(new PaperServerListPingEvent.ListedPlayerInfo(bot.getName(), bot.getUniqueId()));
+                          missingBots++;
+                      }
+                  }
+                  if (missingBots > 0) {
+                      event.setNumPlayers(event.getNumPlayers() + missingBots);
+                  }
+              }
+
+              @EventHandler(priority = EventPriority.MONITOR)
+              public void onPlayerJoin(PlayerJoinEvent event) {
+                  if (!getConfig().getBoolean("settings.show-in-tab", true) || bots.isEmpty()) return;
+                  Player joined = event.getPlayer();
+                  if (isBot(joined.getUniqueId())) return;
+
+                  Bukkit.getScheduler().runTaskLater(this, () -> {
+                      if (!joined.isOnline()) return;
+                      for (SurvivalBot bot : bots.values()) {
+                          bot.sendTabEntryTo(joined);
+                      }
+                  }, 5L);
+              }
+
+              public boolean isBot(UUID uuid) {
+                  for (SurvivalBot bot : bots.values()) {
+                      if (bot.getUniqueId().equals(uuid)) return true;
+                  }
+                  return false;
               }
 
               @Override
@@ -298,6 +356,7 @@ jobs:
           import io.netty.channel.embedded.EmbeddedChannel;
           import net.minecraft.network.Connection;
           import net.minecraft.network.chat.Component;
+          import net.minecraft.network.protocol.Packet;
           import net.minecraft.network.protocol.PacketFlow;
           import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
           import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
@@ -316,6 +375,7 @@ jobs:
           import org.bukkit.block.Block;
           import org.bukkit.craftbukkit.CraftServer;
           import org.bukkit.craftbukkit.CraftWorld;
+          import org.bukkit.craftbukkit.entity.CraftPlayer;
           import org.bukkit.entity.Player;
           import org.bukkit.inventory.Inventory;
           import org.bukkit.inventory.ItemStack;
@@ -327,13 +387,43 @@ jobs:
 
               private final StrudBotsPlugin plugin;
               private final ServerPlayer nmsPlayer;
+              private final BotPacketListenerImpl packetListener;
               private final String name;
               private final Random random = new Random();
 
-              private SurvivalBot(StrudBotsPlugin plugin, ServerPlayer nmsPlayer, String name) {
+              private SurvivalBot(StrudBotsPlugin plugin, ServerPlayer nmsPlayer, BotPacketListenerImpl packetListener, String name) {
                   this.plugin = plugin;
                   this.nmsPlayer = nmsPlayer;
+                  this.packetListener = packetListener;
                   this.name = name;
+              }
+
+              private static class BotPacketListenerImpl extends ServerGamePacketListenerImpl {
+                  private int simulatedPing;
+
+                  public BotPacketListenerImpl(MinecraftServer server, Connection connection, ServerPlayer player, CommonListenerCookie cookie, int initialPing) {
+                      super(server, connection, player, cookie);
+                      this.simulatedPing = initialPing;
+                  }
+
+                  @Override
+                  protected void keepConnectionAlive() {
+                      // Prevent EmbeddedChannel bots from timing out after 15-30 seconds
+                  }
+
+                  @Override
+                  public int latency() {
+                      return simulatedPing;
+                  }
+
+                  public void setSimulatedPing(int ping) {
+                      this.simulatedPing = ping;
+                  }
+
+                  @Override
+                  public void send(Packet<?> packet) {
+                      // Drop outbound packets to avoid EmbeddedChannel queue buildup
+                  }
               }
 
               public static SurvivalBot spawn(StrudBotsPlugin plugin, String name, Location loc) {
@@ -341,25 +431,54 @@ jobs:
                   ServerLevel level = ((CraftWorld) Objects.requireNonNull(loc.getWorld())).getHandle();
                   GameProfile profile = new GameProfile(UUID.randomUUID(), name);
 
+                  int minPing = plugin.getConfig().getInt("settings.min-ping", 28);
+                  int maxPing = plugin.getConfig().getInt("settings.max-ping", 88);
+                  int initialPing = minPing + new Random().nextInt(Math.max(1, maxPing - minPing + 1));
+
                   ServerPlayer nmsPlayer = new ServerPlayer(server, level, profile, ClientInformation.createDefault());
                   nmsPlayer.setPos(loc.getX(), loc.getY(), loc.getZ());
 
                   Connection connection = new Connection(PacketFlow.SERVERBOUND);
                   connection.channel = new EmbeddedChannel();
-                  CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
-                  nmsPlayer.connection = new ServerGamePacketListenerImpl(server, connection, nmsPlayer, cookie);
+                  CommonListenerCookie cookie = new CommonListenerCookie(profile, initialPing, ClientInformation.createDefault(), false);
+                  BotPacketListenerImpl listener = new BotPacketListenerImpl(server, connection, nmsPlayer, cookie, initialPing);
+                  nmsPlayer.connection = listener;
 
                   server.getPlayerList().placeNewPlayer(connection, nmsPlayer, cookie);
+                  nmsPlayer.connection = listener;
 
                   if (plugin.getConfig().getBoolean("settings.show-in-tab", true)) {
                       ClientboundPlayerInfoUpdatePacket addPacket =
                           ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(nmsPlayer));
+                      ClientboundPlayerInfoUpdatePacket latencyPacket =
+                          new ClientboundPlayerInfoUpdatePacket(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LATENCY, nmsPlayer);
                       for (ServerPlayer online : server.getPlayerList().getPlayers()) {
                           online.connection.send(addPacket);
+                          online.connection.send(latencyPacket);
                       }
                   }
 
-                  return new SurvivalBot(plugin, nmsPlayer, name);
+                  return new SurvivalBot(plugin, nmsPlayer, listener, name);
+              }
+
+              public void sendTabEntryTo(Player viewer) {
+                  ServerPlayer nmsViewer = ((CraftPlayer) viewer).getHandle();
+                  nmsViewer.connection.send(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(nmsPlayer)));
+                  nmsViewer.connection.send(new ClientboundPlayerInfoUpdatePacket(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LATENCY, nmsPlayer));
+              }
+
+              public void jitterPing() {
+                  int minPing = plugin.getConfig().getInt("settings.min-ping", 28);
+                  int maxPing = plugin.getConfig().getInt("settings.max-ping", 88);
+                  int nextPing = Math.max(minPing, Math.min(maxPing, packetListener.latency() + random.nextInt(11) - 5));
+                  packetListener.setSimulatedPing(nextPing);
+
+                  MinecraftServer server = ((CraftServer) Bukkit.getServer()).getServer();
+                  ClientboundPlayerInfoUpdatePacket latencyPacket =
+                      new ClientboundPlayerInfoUpdatePacket(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LATENCY, nmsPlayer);
+                  for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+                      online.connection.send(latencyPacket);
+                  }
               }
 
               public void despawn() {
@@ -369,11 +488,15 @@ jobs:
                   for (ServerPlayer online : server.getPlayerList().getPlayers()) {
                       online.connection.send(removePacket);
                   }
-                  nmsPlayer.connection.disconnect(Component.literal("Bot removed"));
+                  server.getPlayerList().remove(nmsPlayer);
               }
 
               public Player getBukkitEntity() {
                   return nmsPlayer.getBukkitEntity();
+              }
+
+              public UUID getUniqueId() {
+                  return nmsPlayer.getUUID();
               }
 
               public String getName() {

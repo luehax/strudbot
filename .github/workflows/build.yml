@@ -1088,7 +1088,7 @@ jobs:
 
                   // Zero-entity-lag break: directly add realistic drop to bot inventory
                   block.setType(Material.AIR, false);
-                  loc.getWorld().playEffect(loc, Effect.STEP_SOUND, type);
+                  loc.getWorld().playSound(loc, type.createBlockData().getSoundGroup().getBreakSound(), 0.7f, 1.0f);
 
                   ItemStack drop = computeDropFor(type);
                   if (drop != null) {
@@ -1387,8 +1387,8 @@ jobs:
           import org.bukkit.block.Block;
           import org.bukkit.block.Chest;
           import org.bukkit.configuration.ConfigurationSection;
-          import org.bukkit.inventory.Inventory;
           import org.bukkit.inventory.ItemStack;
+          import org.bukkit.inventory.PlayerInventory;
 
           import java.util.List;
           import java.util.Random;
@@ -1631,7 +1631,7 @@ jobs:
                   ConfigurationSection marketSection = plugin.getConfig().getConfigurationSection("economy.market-prices");
                   if (marketSection == null) return false;
 
-                  Inventory inv = bot.getBukkitEntity().getInventory();
+                  PlayerInventory inv = bot.getBukkitEntity().getInventory();
                   int bestSlot = -1;
                   double bestMarketVal = 0;
 
@@ -1828,10 +1828,10 @@ jobs:
                                       );
                                       Bukkit.getPluginManager().callEvent(click);
                                   }
-                                  Bukkit.getScheduler().runTaskLater(plugin, player::closeInventory, 5L);
+                                  Bukkit.getScheduler().runTaskLater(plugin, () -> player.closeInventory(), 5L);
                               }, 6L);
                           } else {
-                              Bukkit.getScheduler().runTaskLater(plugin, player::closeInventory, 6L);
+                              Bukkit.getScheduler().runTaskLater(plugin, () -> player.closeInventory(), 6L);
                           }
                       }, 8L);
                   });

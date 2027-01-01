@@ -25,6 +25,7 @@ jobs:
           mkdir -p src/main/java/net/strudsmp/bots/bot
           mkdir -p src/main/java/net/strudsmp/bots/ai
           mkdir -p src/main/java/net/strudsmp/bots/commands
+          mkdir -p src/main/java/net/strudsmp/bots/chat
 
           cat << 'EOF' > settings.gradle.kts
           rootProject.name = "StrudBots"
@@ -37,7 +38,7 @@ jobs:
           }
 
           group = "net.strudsmp"
-          version = "1.0.0"
+          version = "1.1.0"
 
           java {
               toolchain.languageVersion.set(JavaLanguageVersion.of(25))
@@ -59,39 +60,105 @@ jobs:
 
           cat << 'EOF' > src/main/resources/plugin.yml
           name: StrudBots
-          version: 1.0.0
+          version: 1.1.0
           main: net.strudsmp.bots.StrudBotsPlugin
           api-version: '26.2'
-          description: Autonomous Paper 26.2 survival & economy bots for StrudSMP (OP-only).
+          description: Lag-safe autonomous Paper 26.2 survival, economy & interactive chat bots for StrudSMP (OP-only).
 
           commands:
             strudbot:
               description: Manage autonomous survival bots (OP only)
-              usage: /strudbot <spawn [name]|spawnall <count>|remove <name>|removeall|list|cmd <name> <command>>
-              permission: strudbots.admin
-              permission-message: "§cYou must be an operator to use this command."
+              usage: /strudbot help
+              permission: strudbots.op
+              permission-message: "§cYou must be a server operator (OP) to use this command."
 
           permissions:
-            strudbots.admin:
-              description: Full access to StrudBots commands
+            strudbots.op:
+              description: Operator-only access to all StrudBots commands
               default: op
           EOF
 
           cat << 'EOF' > src/main/resources/config.yml
           settings:
-            max-bots: 12
-            tick-interval: 10
+            max-bots: -1 # -1 or 0 = unlimited, or set any positive cap
             use-rtp-on-spawn: true
+            rtp-on-respawn: true
+            respawn-delay-ticks: 45 # ~2.25s after death so bots never stay stuck sideways
             show-in-tab: true
             show-in-server-list: true
             min-ping: 28
             max-ping: 88
-            max-ah-price: 25000
-            min-ah-price: 1500
 
-          gui-slots:
-            rtp-overworld: 11
-            sell-confirm: 49
+          performance:
+            bot-view-distance: 2 # Keeps RAM & chunk load ~95% lower per bot
+            bot-simulation-distance: 2
+            min-tps-threshold: 18.5 # Auto-throttles bot AI if TPS dips below this
+            brains-per-tick: 4 # Round-robin AI cap per tick to eliminate lag spikes
+            block-scans-per-tick: 2 # Global cap on block searches per tick
+            block-scan-radius: 12 # Compact loaded-chunks-only scan radius
+            spawn-stagger-ticks: 8 # Spacing between bots during /strudbot spawnall
+            rtp-global-cooldown-ticks: 30 # Prevents /rtp chunk-gen spikes
+
+          economy:
+            sell-command: "sell"
+            ah-global-cooldown-seconds: 90
+            ah-markup-min: 1.18 # Minimum 18% above market price
+            ah-markup-max: 1.65 # Maximum 65% above market price
+            gui-slots:
+              rtp-overworld: 11
+              sell-confirm: 49
+            # Base unit market prices (bots list stacks on /ah above these values)
+            market-prices:
+              COBBLESTONE: 6
+              STONE: 10
+              COAL: 28
+              RAW_COPPER: 22
+              RAW_IRON: 65
+              IRON_INGOT: 85
+              RAW_GOLD: 110
+              GOLD_INGOT: 140
+              REDSTONE: 24
+              LAPIS_LAZULI: 30
+              EMERALD: 180
+              DIAMOND: 420
+              OAK_LOG: 18
+              BIRCH_LOG: 18
+              SPRUCE_LOG: 18
+              ACACIA_LOG: 20
+              DARK_OAK_LOG: 22
+              JUNGLE_LOG: 22
+              CHERRY_LOG: 25
+              OBSIDIAN: 150
+              IRON_PICKAXE: 350
+              STONE_PICKAXE: 80
+
+          chat:
+            enabled: true
+            ambient-min-seconds: 55
+            ambient-max-seconds: 135
+            reply-global-cooldown-seconds: 10
+            reply-chance: 0.45
+            mention-reply-chance: 0.85
+            join-greet-chance: 0.25
+            death-react-chance: 0.30
+            bot-death-react-chance: 0.25
+            ambient-messages:
+              - "anyone else mining rn"
+              - "just found a huge cave"
+              - "check /ah threw some stuff up"
+              - "bro caves are stacked today"
+              - "whats iron going for rn"
+              - "building a starter base finally"
+              - "might go afk at spawn for sins soon"
+              - "anyone selling diamond pick?"
+              - "almost got jumped by a creeper lol"
+              - "forgot to set my home earlier rip"
+              - "need more wood for this build"
+              - "this seed actually has nice terrain"
+              - "grinding /sell rn"
+              - "who got the richest baltop"
+              - "anyone tryna trade later"
+              - "inventory already full again"
 
           bot-names:
             - KairoMC
@@ -112,51 +179,129 @@ jobs:
           package net.strudsmp.bots;
 
           import com.destroystokyo.paper.event.server.PaperServerListPingEvent;
+          import io.papermc.paper.event.player.AsyncChatEvent;
+          import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
           import net.strudsmp.bots.ai.BotBrain;
           import net.strudsmp.bots.bot.SurvivalBot;
+          import net.strudsmp.bots.chat.BotChatEngine;
           import net.strudsmp.bots.commands.BotCommandController;
           import org.bukkit.Bukkit;
-          import org.bukkit.command.Command;
-          import org.bukkit.command.CommandSender;
+          import org.bukkit.command.*;
           import org.bukkit.entity.Player;
           import org.bukkit.event.EventHandler;
           import org.bukkit.event.EventPriority;
           import org.bukkit.event.Listener;
+          import org.bukkit.event.entity.PlayerDeathEvent;
           import org.bukkit.event.player.PlayerJoinEvent;
           import org.bukkit.plugin.java.JavaPlugin;
+          import org.bukkit.util.StringUtil;
           import org.jetbrains.annotations.NotNull;
+          import org.jetbrains.annotations.Nullable;
 
           import java.util.*;
           import java.util.concurrent.ConcurrentHashMap;
 
-          public class StrudBotsPlugin extends JavaPlugin implements Listener {
+          public class StrudBotsPlugin extends JavaPlugin implements Listener, TabCompleter {
 
               private final Map<String, SurvivalBot> bots = new ConcurrentHashMap<>();
               private final Map<String, BotBrain> brains = new ConcurrentHashMap<>();
+              private final Map<UUID, SurvivalBot> botsByUuid = new ConcurrentHashMap<>();
+
               private BotCommandController commandController;
+              private BotChatEngine chatEngine;
+
               private int tickTaskId = -1;
               private int tickCounter = 0;
+              private int roundRobinCursor = 0;
+              private int scansThisTick = 0;
+              private final Random nameRandom = new Random();
 
               @Override
               public void onEnable() {
                   saveDefaultConfig();
                   this.commandController = new BotCommandController(this);
+                  this.chatEngine = new BotChatEngine(this);
+
                   Bukkit.getPluginManager().registerEvents(this, this);
 
-                  long interval = getConfig().getLong("settings.tick-interval", 10L);
-                  this.tickTaskId = Bukkit.getScheduler().scheduleSyncRepeatingTask(this, () -> {
-                      tickCounter++;
-                      for (BotBrain brain : brains.values()) {
+                  PluginCommand cmd = getCommand("strudbot");
+                  if (cmd != null) {
+                      cmd.setExecutor(this);
+                      cmd.setTabCompleter(this);
+                  }
+
+                  // Runs every 2 ticks: smooth movement + round-robin AI + TPS protection
+                  this.tickTaskId = Bukkit.getScheduler().scheduleSyncRepeatingTask(this, this::serverTick, 20L, 2L);
+
+                  getLogger().info("StrudBots v1.1.0 enabled (OP-only, lag-safe mode).");
+              }
+
+              private void serverTick() {
+                  tickCounter++;
+                  scansThisTick = 0;
+
+                  double minTps = getConfig().getDouble("performance.min-tps-threshold", 18.5);
+                  double currentTps = Bukkit.getTPS()[0];
+                  boolean lowTps = currentTps < minTps;
+
+                  if (bots.isEmpty()) return;
+
+                  List<BotBrain> brainList = new ArrayList<>(brains.values());
+                  int total = brainList.size();
+                  if (total == 0) return;
+
+                  // Smooth movement micro-steps for bots with active walk targets (cheap math, no scanning)
+                  if (!lowTps) {
+                      for (BotBrain brain : brainList) {
+                          brain.tickMovementStep();
+                      }
+                  }
+
+                  // Round-robin full AI decisions so bots never spike a single server tick
+                  int maxBrainsThisTick = Math.max(1, getConfig().getInt("performance.brains-per-tick", 4));
+                  if (lowTps) {
+                      maxBrainsThisTick = 1;
+                      if (tickCounter % 4 != 0) return;
+                  }
+
+                  int toTick = Math.min(total, maxBrainsThisTick);
+                  for (int i = 0; i < toTick; i++) {
+                      if (roundRobinCursor >= total) roundRobinCursor = 0;
+                      BotBrain brain = brainList.get(roundRobinCursor++);
+                      if (brain != null) {
                           brain.tick();
                       }
-                      if (tickCounter % 20 == 0) {
-                          for (SurvivalBot bot : bots.values()) {
-                              bot.jitterPing();
+                  }
+
+                  // Watchdog every ~4s: catch any stuck dead bot and cleanly respawn + RTP it
+                  if (tickCounter % 40 == 0) {
+                      for (SurvivalBot bot : bots.values()) {
+                          if (bot.isStuckDead()) {
+                              bot.respawnCleanly();
+                              BotBrain brain = brains.get(bot.getName().toLowerCase());
+                              if (brain != null) brain.onRespawned();
                           }
                       }
-                  }, 40L, interval);
+                  }
 
-                  getLogger().info("StrudBots enabled (OP-only mode).");
+                  // Periodically jitter ping in TAB (every ~10s)
+                  if (tickCounter % 100 == 0) {
+                      for (SurvivalBot bot : bots.values()) {
+                          bot.jitterPing();
+                      }
+                  }
+
+                  // Periodic ambient chat check (every ~2s)
+                  if (tickCounter % 20 == 0) {
+                      chatEngine.tickAmbient();
+                  }
+              }
+
+              public boolean tryConsumeBlockScanBudget() {
+                  int limit = Math.max(1, getConfig().getInt("performance.block-scans-per-tick", 2));
+                  if (scansThisTick >= limit) return false;
+                  scansThisTick++;
+                  return true;
               }
 
               @EventHandler(priority = EventPriority.HIGH)
@@ -182,23 +327,58 @@ jobs:
 
               @EventHandler(priority = EventPriority.MONITOR)
               public void onPlayerJoin(PlayerJoinEvent event) {
-                  if (!getConfig().getBoolean("settings.show-in-tab", true) || bots.isEmpty()) return;
                   Player joined = event.getPlayer();
                   if (isBot(joined.getUniqueId())) return;
 
-                  Bukkit.getScheduler().runTaskLater(this, () -> {
-                      if (!joined.isOnline()) return;
-                      for (SurvivalBot bot : bots.values()) {
-                          bot.sendTabEntryTo(joined);
-                      }
-                  }, 5L);
+                  if (getConfig().getBoolean("settings.show-in-tab", true) && !bots.isEmpty()) {
+                      Bukkit.getScheduler().runTaskLater(this, () -> {
+                          if (!joined.isOnline()) return;
+                          for (SurvivalBot bot : bots.values()) {
+                              bot.sendTabEntryTo(joined);
+                          }
+                      }, 5L);
+                  }
+
+                  chatEngine.onRealPlayerJoin(joined);
+              }
+
+              @EventHandler(priority = EventPriority.MONITOR)
+              public void onPlayerDeath(PlayerDeathEvent event) {
+                  Player victim = event.getEntity();
+                  SurvivalBot bot = botsByUuid.get(victim.getUniqueId());
+
+                  if (bot != null) {
+                      bot.markDead();
+                      BotBrain brain = brains.get(bot.getName().toLowerCase());
+                      long delay = Math.max(20L, getConfig().getLong("settings.respawn-delay-ticks", 45L));
+
+                      Bukkit.getScheduler().runTaskLater(this, () -> {
+                          if (!bots.containsKey(bot.getName().toLowerCase())) return;
+                          bot.respawnCleanly();
+                          if (brain != null) {
+                              brain.onRespawned();
+                          }
+                          chatEngine.onBotDied(bot);
+                      }, delay);
+                  } else {
+                      chatEngine.onRealPlayerDeath(victim);
+                  }
+              }
+
+              @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+              public void onPlayerChat(AsyncChatEvent event) {
+                  Player speaker = event.getPlayer();
+                  if (isBot(speaker.getUniqueId())) return;
+                  String plain = PlainTextComponentSerializer.plainText().serialize(event.message());
+                  Bukkit.getScheduler().runTask(this, () -> chatEngine.onRealPlayerChat(speaker, plain));
               }
 
               public boolean isBot(UUID uuid) {
-                  for (SurvivalBot bot : bots.values()) {
-                      if (bot.getUniqueId().equals(uuid)) return true;
-                  }
-                  return false;
+                  return botsByUuid.containsKey(uuid);
+              }
+
+              public BotBrain getBrain(String botName) {
+                  return brains.get(botName.toLowerCase());
               }
 
               @Override
@@ -213,27 +393,41 @@ jobs:
                   return commandController;
               }
 
+              public BotChatEngine getChatEngine() {
+                  return chatEngine;
+              }
+
               public Collection<SurvivalBot> getActiveBots() {
                   return bots.values();
               }
 
               public boolean spawnBot(String name, Player spawner) {
-                  int maxBots = getConfig().getInt("settings.max-bots", 12);
-                  if (bots.size() >= maxBots) return false;
+                  if (name == null || name.isBlank()) return false;
+                  int maxBots = getConfig().getInt("settings.max-bots", -1);
+                  if (maxBots > 0 && bots.size() >= maxBots) return false;
                   if (bots.containsKey(name.toLowerCase())) return false;
 
                   SurvivalBot bot = SurvivalBot.spawn(this, name, spawner.getLocation());
                   BotBrain brain = new BotBrain(this, bot, spawner.getLocation());
 
                   bots.put(name.toLowerCase(), bot);
+                  botsByUuid.put(bot.getUniqueId(), bot);
                   brains.put(name.toLowerCase(), brain);
+                  chatEngine.assignPersonality(bot);
                   return true;
+              }
+
+              public void updateBotUuidMapping(UUID oldUuid, SurvivalBot bot) {
+                  if (oldUuid != null) botsByUuid.remove(oldUuid);
+                  botsByUuid.put(bot.getUniqueId(), bot);
               }
 
               public boolean removeBot(String name) {
                   SurvivalBot bot = bots.remove(name.toLowerCase());
                   brains.remove(name.toLowerCase());
                   if (bot == null) return false;
+                  botsByUuid.remove(bot.getUniqueId());
+                  chatEngine.removeBot(bot);
                   bot.despawn();
                   return true;
               }
@@ -243,19 +437,41 @@ jobs:
                       bot.despawn();
                   }
                   bots.clear();
+                  botsByUuid.clear();
                   brains.clear();
+                  chatEngine.clearAll();
+              }
+
+              private boolean isAuthorizedOp(CommandSender sender) {
+                  return (sender instanceof ConsoleCommandSender) || sender.isOp();
+              }
+
+              private void sendHelp(CommandSender sender) {
+                  sender.sendMessage("§8§m----------------------------------------");
+                  sender.sendMessage("§d§lStrudBots §7(OP-Only Commands)");
+                  sender.sendMessage("§f/strudbot spawn [name] §7- Spawn 1 survival bot");
+                  sender.sendMessage("§f/strudbot spawnall <count> §7- Stagger-spawn multiple bots");
+                  sender.sendMessage("§f/strudbot setmax <amount> §7- Set max bots (-1 = unlimited)");
+                  sender.sendMessage("§f/strudbot remove <name> §7- Despawn 1 bot");
+                  sender.sendMessage("§f/strudbot removeall §7- Despawn all bots");
+                  sender.sendMessage("§f/strudbot list §7- List active bots & states");
+                  sender.sendMessage("§f/strudbot cmd <name> <command> §7- Force bot command");
+                  sender.sendMessage("§f/strudbot chat <name> <msg> §7- Make bot say a message");
+                  sender.sendMessage("§f/strudbot tps §7- Check TPS & bot load");
+                  sender.sendMessage("§f/strudbot reload §7- Reload config.yml");
+                  sender.sendMessage("§8§m----------------------------------------");
               }
 
               @Override
               public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
                                        @NotNull String label, @NotNull String[] args) {
-                  if (!sender.isOp() && !sender.hasPermission("strudbots.admin")) {
-                      sender.sendMessage("§cYou must be an operator to use this command.");
+                  if (!isAuthorizedOp(sender)) {
+                      sender.sendMessage("§cYou must be a server operator (OP) to use this command.");
                       return true;
                   }
 
-                  if (args.length == 0) {
-                      sender.sendMessage("§dStrudBots (OP) §7» §f/strudbot <spawn [name]|spawnall <count>|remove <name>|removeall|list|cmd <name> <command>>");
+                  if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
+                      sendHelp(sender);
                       return true;
                   }
 
@@ -266,10 +482,6 @@ jobs:
                               return true;
                           }
                           String name = (args.length >= 2) ? args[1] : pickUnusedName();
-                          if (name == null) {
-                              sender.sendMessage("§cNo unused bot names left in config.yml.");
-                              return true;
-                          }
                           if (spawnBot(name, player)) {
                               sender.sendMessage("§aSpawned survival bot §f" + name + "§a.");
                           } else {
@@ -281,21 +493,47 @@ jobs:
                               sender.sendMessage("§cRun this in-game.");
                               return true;
                           }
-                          int max = getConfig().getInt("settings.max-bots", 12);
+                          int max = getConfig().getInt("settings.max-bots", -1);
                           int requested = 5;
                           if (args.length >= 2) {
                               try {
                                   requested = Integer.parseInt(args[1]);
                               } catch (NumberFormatException ignored) {}
                           }
-                          int count = Math.min(Math.max(1, requested), max);
-                          int spawned = 0;
-                          for (int i = 0; i < count; i++) {
-                              String name = pickUnusedName();
-                              if (name == null) break;
-                              if (spawnBot(name, player)) spawned++;
+                          int count = (max > 0) ? Math.min(Math.max(1, requested), Math.max(0, max - bots.size())) : Math.max(1, requested);
+                          if (count <= 0) {
+                              sender.sendMessage("§cMax bot limit reached. Use /strudbot setmax -1 for unlimited.");
+                              return true;
                           }
-                          sender.sendMessage("§aSpawned §f" + spawned + " §asurvival bots.");
+                          long stagger = Math.max(2L, getConfig().getLong("performance.spawn-stagger-ticks", 8L));
+                          sender.sendMessage("§aSpawning §f" + count + " §asurvival bots (staggered to prevent lag)...");
+                          for (int i = 0; i < count; i++) {
+                              final int idx = i;
+                              Bukkit.getScheduler().runTaskLater(this, () -> {
+                                  if (!player.isOnline()) return;
+                                  String name = pickUnusedName();
+                                  spawnBot(name, player);
+                                  if (idx == count - 1) {
+                                      player.sendMessage("§aFinished spawning bots! Active total: §f" + bots.size());
+                                  }
+                              }, i * stagger);
+                          }
+                      }
+                      case "setmax" -> {
+                          if (args.length < 2) {
+                              sender.sendMessage("§cUsage: /strudbot setmax <amount> §7(-1 or 0 = unlimited)");
+                              return true;
+                          }
+                          try {
+                              int newMax = Integer.parseInt(args[1]);
+                              getConfig().set("settings.max-bots", newMax);
+                              saveConfig();
+                              sender.sendMessage(newMax <= 0
+                                  ? "§aMax bots set to §fUnlimited§a."
+                                  : "§aMax bots set to §f" + newMax + "§a.");
+                          } catch (NumberFormatException e) {
+                              sender.sendMessage("§cEnter a valid number (or -1 for unlimited).");
+                          }
                       }
                       case "remove" -> {
                           if (args.length < 2) {
@@ -317,7 +555,12 @@ jobs:
                           if (bots.isEmpty()) {
                               sender.sendMessage("§7No active bots.");
                           } else {
-                              sender.sendMessage("§dActive Bots (" + bots.size() + "): §f" + String.join(", ", bots.keySet()));
+                              sender.sendMessage("§dActive Bots (" + bots.size() + "):");
+                              for (SurvivalBot bot : bots.values()) {
+                                  BotBrain brain = brains.get(bot.getName().toLowerCase());
+                                  String st = (brain != null) ? brain.getState().name() : "UNKNOWN";
+                                  sender.sendMessage("§7- §f" + bot.getName() + " §8[§a" + st + "§8] §7(" + bot.getPing() + "ms)");
+                              }
                           }
                       }
                       case "cmd" -> {
@@ -334,9 +577,75 @@ jobs:
                           commandController.runCommand(bot, cmd);
                           sender.sendMessage("§aExecuted §f/" + cmd + " §aas §f" + bot.getName() + "§a.");
                       }
-                      default -> sender.sendMessage("§cUnknown subcommand.");
+                      case "chat" -> {
+                          if (args.length < 3) {
+                              sender.sendMessage("§cUsage: /strudbot chat <name> <message>");
+                              return true;
+                          }
+                          SurvivalBot bot = bots.get(args[1].toLowerCase());
+                          if (bot == null) {
+                              sender.sendMessage("§cBot not found.");
+                              return true;
+                          }
+                          String msg = String.join(" ", Arrays.copyOfRange(args, 2, args.length));
+                          bot.sendChat(msg);
+                          sender.sendMessage("§aSent chat as §f" + bot.getName() + "§a.");
+                      }
+                      case "tps" -> {
+                          double[] tps = Bukkit.getTPS();
+                          sender.sendMessage(String.format("§dStrudBots §7» §fTPS: §a%.2f §7| §fActive Bots: §a%d §7| §fViewDist: §a%d",
+                              Math.min(20.0, tps[0]), bots.size(), getConfig().getInt("performance.bot-view-distance", 2)));
+                      }
+                      case "reload" -> {
+                          reloadConfig();
+                          sender.sendMessage("§aReloaded StrudBots config.yml.");
+                      }
+                      default -> sendHelp(sender);
                   }
                   return true;
+              }
+
+              @Override
+              public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command,
+                                                          @NotNull String alias, @NotNull String[] args) {
+                  if (!isAuthorizedOp(sender)) return Collections.emptyList();
+
+                  if (args.length == 1) {
+                      List<String> subs = List.of("spawn", "spawnall", "setmax", "remove", "removeall", "list", "cmd", "chat", "tps", "reload", "help");
+                      return StringUtil.copyPartialMatches(args[0], subs, new ArrayList<>());
+                  }
+
+                  String sub = args[0].toLowerCase();
+                  if (args.length == 2) {
+                      return switch (sub) {
+                          case "spawn" -> {
+                              List<String> unused = new ArrayList<>();
+                              for (String n : getConfig().getStringList("bot-names")) {
+                                  if (!bots.containsKey(n.toLowerCase())) unused.add(n);
+                              }
+                              yield StringUtil.copyPartialMatches(args[1], unused, new ArrayList<>());
+                          }
+                          case "spawnall" -> StringUtil.copyPartialMatches(args[1], List.of("1", "3", "5", "10", "15", "25"), new ArrayList<>());
+                          case "setmax" -> StringUtil.copyPartialMatches(args[1], List.of("-1", "10", "25", "50", "100"), new ArrayList<>());
+                          case "remove", "cmd", "chat" -> {
+                              List<String> active = new ArrayList<>();
+                              for (SurvivalBot b : bots.values()) active.add(b.getName());
+                              yield StringUtil.copyPartialMatches(args[1], active, new ArrayList<>());
+                          }
+                          default -> Collections.emptyList();
+                      };
+                  }
+
+                  if (args.length == 3 && sub.equals("cmd")) {
+                      List<String> suggestions = List.of("rtp", "sethome", "home", "sell", "ah", "ec", "afk", "daily", "bal", "sinshop", "duel");
+                      return StringUtil.copyPartialMatches(args[2], suggestions, new ArrayList<>());
+                  }
+
+                  if (args.length == 4 && sub.equals("cmd") && args[2].equalsIgnoreCase("ah")) {
+                      return StringUtil.copyPartialMatches(args[3], List.of("add"), new ArrayList<>());
+                  }
+
+                  return Collections.emptyList();
               }
 
               private String pickUnusedName() {
@@ -344,7 +653,16 @@ jobs:
                   for (String name : names) {
                       if (!bots.containsKey(name.toLowerCase())) return name;
                   }
-                  return null;
+                  String[] prefixes = {"Kairo", "Vex", "Nyx", "Drax", "Zylo", "Mochi", "Riven", "Taro", "Soren", "Lyra", "Jaxon", "Fenris", "Kova", "Ash", "Nova", "Aero", "Bram", "Cade", "Ezra", "Kael"};
+                  String[] suffixes = {"MC", "PvP", "SMP", "GG", "_", "Craft", "YT", "XD", "Playz", "Builds", "26", "99", "07", "X"};
+                  for (int attempt = 0; attempt < 500; attempt++) {
+                      String candidate = prefixes[nameRandom.nextInt(prefixes.length)]
+                          + suffixes[nameRandom.nextInt(suffixes.length)]
+                          + nameRandom.nextInt(999);
+                      if (candidate.length() > 16) candidate = candidate.substring(0, 16);
+                      if (!bots.containsKey(candidate.toLowerCase())) return candidate;
+                  }
+                  return "Player_" + (10000 + nameRandom.nextInt(89999));
               }
           }
           EOF
@@ -355,7 +673,6 @@ jobs:
           import com.mojang.authlib.GameProfile;
           import io.netty.channel.embedded.EmbeddedChannel;
           import net.minecraft.network.Connection;
-          import net.minecraft.network.chat.Component;
           import net.minecraft.network.protocol.Packet;
           import net.minecraft.network.protocol.PacketFlow;
           import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
@@ -368,15 +685,17 @@ jobs:
           import net.minecraft.server.network.ServerGamePacketListenerImpl;
           import net.minecraft.world.InteractionHand;
           import net.strudsmp.bots.StrudBotsPlugin;
-          import org.bukkit.Bukkit;
-          import org.bukkit.Location;
-          import org.bukkit.Material;
-          import org.bukkit.Sound;
+          import org.bukkit.*;
           import org.bukkit.block.Block;
+          import org.bukkit.block.BlockFace;
+          import org.bukkit.block.BlockState;
           import org.bukkit.craftbukkit.CraftServer;
           import org.bukkit.craftbukkit.CraftWorld;
           import org.bukkit.craftbukkit.entity.CraftPlayer;
           import org.bukkit.entity.Player;
+          import org.bukkit.event.block.BlockBreakEvent;
+          import org.bukkit.event.block.BlockPlaceEvent;
+          import org.bukkit.inventory.EquipmentSlot;
           import org.bukkit.inventory.Inventory;
           import org.bukkit.inventory.ItemStack;
           import org.bukkit.util.Vector;
@@ -385,11 +704,34 @@ jobs:
 
           public class SurvivalBot {
 
+              private static final Set<Material> LOG_TYPES = EnumSet.of(
+                  Material.OAK_LOG, Material.BIRCH_LOG, Material.SPRUCE_LOG,
+                  Material.ACACIA_LOG, Material.DARK_OAK_LOG, Material.JUNGLE_LOG,
+                  Material.MANGROVE_LOG, Material.CHERRY_LOG
+              );
+
+              private static final List<Material> MINEABLE_TYPES = List.of(
+                  Material.DIAMOND_ORE, Material.DEEPSLATE_DIAMOND_ORE,
+                  Material.EMERALD_ORE, Material.GOLD_ORE, Material.DEEPSLATE_GOLD_ORE,
+                  Material.IRON_ORE, Material.DEEPSLATE_IRON_ORE,
+                  Material.COAL_ORE, Material.DEEPSLATE_COAL_ORE,
+                  Material.COPPER_ORE, Material.DEEPSLATE_COPPER_ORE,
+                  Material.REDSTONE_ORE, Material.LAPIS_ORE,
+                  Material.STONE, Material.COBBLESTONE, Material.ANDESITE, Material.GRANITE, Material.DIORITE
+              );
+
+              private static final Set<Material> HAZARDS = EnumSet.of(
+                  Material.LAVA, Material.FIRE, Material.SOUL_FIRE, Material.CACTUS,
+                  Material.MAGMA_BLOCK, Material.CAMPFIRE, Material.SOUL_CAMPFIRE, Material.SWEET_BERRY_BUSH
+              );
+
               private final StrudBotsPlugin plugin;
-              private final ServerPlayer nmsPlayer;
-              private final BotPacketListenerImpl packetListener;
+              private ServerPlayer nmsPlayer;
+              private BotPacketListenerImpl packetListener;
               private final String name;
               private final Random random = new Random();
+              private volatile boolean deadOrRespawning = false;
+              private long lastScanMs = 0L;
 
               private SurvivalBot(StrudBotsPlugin plugin, ServerPlayer nmsPlayer, BotPacketListenerImpl packetListener, String name) {
                   this.plugin = plugin;
@@ -408,7 +750,7 @@ jobs:
 
                   @Override
                   protected void keepConnectionAlive() {
-                      // Prevent EmbeddedChannel bots from timing out after 15-30 seconds
+                      // Prevent EmbeddedChannel bots from timing out
                   }
 
                   @Override
@@ -447,18 +789,123 @@ jobs:
                   server.getPlayerList().placeNewPlayer(connection, nmsPlayer, cookie);
                   nmsPlayer.connection = listener;
 
-                  if (plugin.getConfig().getBoolean("settings.show-in-tab", true)) {
-                      ClientboundPlayerInfoUpdatePacket addPacket =
-                          ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(nmsPlayer));
-                      ClientboundPlayerInfoUpdatePacket latencyPacket =
-                          new ClientboundPlayerInfoUpdatePacket(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LATENCY, nmsPlayer);
-                      for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+                  SurvivalBot bot = new SurvivalBot(plugin, nmsPlayer, listener, name);
+                  bot.applyLowLagViewDistances();
+                  bot.broadcastTabEntry();
+                  return bot;
+              }
+
+              private void applyLowLagViewDistances() {
+                  int vd = Math.max(2, plugin.getConfig().getInt("performance.bot-view-distance", 2));
+                  int sd = Math.max(2, plugin.getConfig().getInt("performance.bot-simulation-distance", 2));
+                  Player p = getBukkitEntity();
+                  try {
+                      p.setViewDistance(vd);
+                      p.setSimulationDistance(sd);
+                      p.setSendViewDistance(vd);
+                  } catch (Throwable ignored) {}
+              }
+
+              public void broadcastTabEntry() {
+                  if (!plugin.getConfig().getBoolean("settings.show-in-tab", true)) return;
+                  MinecraftServer server = ((CraftServer) Bukkit.getServer()).getServer();
+                  ClientboundPlayerInfoUpdatePacket addPacket =
+                      ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(nmsPlayer));
+                  ClientboundPlayerInfoUpdatePacket latencyPacket =
+                      new ClientboundPlayerInfoUpdatePacket(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LATENCY, nmsPlayer);
+                  for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+                      if (!plugin.isBot(online.getUUID())) {
                           online.connection.send(addPacket);
                           online.connection.send(latencyPacket);
                       }
                   }
+              }
 
-                  return new SurvivalBot(plugin, nmsPlayer, listener, name);
+              public void markDead() {
+                  this.deadOrRespawning = true;
+              }
+
+              public boolean isStuckDead() {
+                  if (deadOrRespawning) return false; // already scheduled via PlayerDeathEvent
+                  try {
+                      return nmsPlayer.isDeadOrDying() || getBukkitEntity().isDead() || getBukkitEntity().getHealth() <= 0.0;
+                  } catch (Throwable t) {
+                      return false;
+                  }
+              }
+
+              public boolean isDeadOrRespawning() {
+                  if (deadOrRespawning) return true;
+                  try {
+                      return nmsPlayer.isDeadOrDying() || getBukkitEntity().isDead() || getBukkitEntity().getHealth() <= 0.0;
+                  } catch (Throwable t) {
+                      return true;
+                  }
+              }
+
+              /** Cleanly removes the sideways corpse and respawns the bot upright and alive. */
+              public void respawnCleanly() {
+                  UUID oldUuid = nmsPlayer.getUUID();
+                  Location fallbackSpawn = getLocation().getWorld() != null
+                      ? getLocation().getWorld().getSpawnLocation()
+                      : Bukkit.getWorlds().get(0).getSpawnLocation();
+
+                  try {
+                      Player bp = getBukkitEntity();
+                      if (bp.isDead() || nmsPlayer.isDeadOrDying()) {
+                          bp.spigot().respawn();
+                      }
+                  } catch (Throwable ignored) {}
+
+                  // Refresh ServerPlayer handle if Paper swapped the entity on respawn
+                  Player refreshed = Bukkit.getPlayer(oldUuid);
+                  if (refreshed instanceof CraftPlayer cp && !cp.isDead() && cp.getHealth() > 0.0) {
+                      this.nmsPlayer = cp.getHandle();
+                      this.nmsPlayer.connection = this.packetListener;
+                      this.packetListener.player = this.nmsPlayer;
+                      this.nmsPlayer.resetFallDistance();
+                      applyLowLagViewDistances();
+                      broadcastTabEntry();
+                      this.deadOrRespawning = false;
+                      return;
+                  }
+
+                  // Hard fallback: cleanly discard stuck corpse and recreate living ServerPlayer
+                  try {
+                      MinecraftServer server = ((CraftServer) Bukkit.getServer()).getServer();
+                      ClientboundPlayerInfoRemovePacket removePacket =
+                          new ClientboundPlayerInfoRemovePacket(List.of(oldUuid));
+                      for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+                          if (!plugin.isBot(online.getUUID())) {
+                              online.connection.send(removePacket);
+                          }
+                      }
+                      nmsPlayer.discard();
+                      server.getPlayerList().remove(nmsPlayer);
+
+                      ServerLevel level = ((CraftWorld) Objects.requireNonNull(fallbackSpawn.getWorld())).getHandle();
+                      GameProfile profile = new GameProfile(oldUuid, name);
+                      ServerPlayer fresh = new ServerPlayer(server, level, profile, ClientInformation.createDefault());
+                      fresh.setPos(fallbackSpawn.getX(), fallbackSpawn.getY(), fallbackSpawn.getZ());
+
+                      Connection connection = new Connection(PacketFlow.SERVERBOUND);
+                      connection.channel = new EmbeddedChannel();
+                      CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
+                      int keepPing = packetListener.latency();
+                      BotPacketListenerImpl newListener = new BotPacketListenerImpl(server, connection, fresh, cookie, keepPing);
+                      fresh.connection = newListener;
+
+                      server.getPlayerList().placeNewPlayer(connection, fresh, cookie);
+                      fresh.connection = newListener;
+
+                      this.nmsPlayer = fresh;
+                      this.packetListener = newListener;
+                      plugin.updateBotUuidMapping(oldUuid, this);
+                      applyLowLagViewDistances();
+                      broadcastTabEntry();
+                  } catch (Throwable ignored) {}
+
+                  this.deadOrRespawning = false;
               }
 
               public void sendTabEntryTo(Player viewer) {
@@ -477,8 +924,14 @@ jobs:
                   ClientboundPlayerInfoUpdatePacket latencyPacket =
                       new ClientboundPlayerInfoUpdatePacket(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LATENCY, nmsPlayer);
                   for (ServerPlayer online : server.getPlayerList().getPlayers()) {
-                      online.connection.send(latencyPacket);
+                      if (!plugin.isBot(online.getUUID())) {
+                          online.connection.send(latencyPacket);
+                      }
                   }
+              }
+
+              public int getPing() {
+                  return packetListener.latency();
               }
 
               public void despawn() {
@@ -486,9 +939,22 @@ jobs:
                   ClientboundPlayerInfoRemovePacket removePacket =
                       new ClientboundPlayerInfoRemovePacket(List.of(nmsPlayer.getUUID()));
                   for (ServerPlayer online : server.getPlayerList().getPlayers()) {
-                      online.connection.send(removePacket);
+                      if (!plugin.isBot(online.getUUID())) {
+                          online.connection.send(removePacket);
+                      }
                   }
                   server.getPlayerList().remove(nmsPlayer);
+              }
+
+              public void sendChat(String message) {
+                  if (isDeadOrRespawning() || message == null || message.isBlank()) return;
+                  Bukkit.getScheduler().runTask(plugin, () -> {
+                      try {
+                          if (!isDeadOrRespawning()) {
+                              getBukkitEntity().chat(message);
+                          }
+                      } catch (Throwable ignored) {}
+                  });
               }
 
               public Player getBukkitEntity() {
@@ -507,7 +973,26 @@ jobs:
                   return getBukkitEntity().getLocation();
               }
 
-              public boolean moveToward(Location target, double reachDistance) {
+              private boolean isSafeWalkable(Location loc) {
+                  World w = loc.getWorld();
+                  if (w == null) return false;
+                  int bx = loc.getBlockX();
+                  int by = loc.getBlockY();
+                  int bz = loc.getBlockZ();
+                  if (!w.isChunkLoaded(bx >> 4, bz >> 4)) return false;
+
+                  Block feet = w.getBlockAt(bx, by, bz);
+                  Block head = w.getBlockAt(bx, by + 1, bz);
+                  Block ground = w.getBlockAt(bx, by - 1, bz);
+
+                  if (!feet.isPassable() || !head.isPassable()) return false;
+                  if (HAZARDS.contains(feet.getType()) || HAZARDS.contains(ground.getType())) return false;
+                  return !ground.isPassable();
+              }
+
+              /** Safe, anti-suffocation smooth step with aligned body/head rotation. */
+              public boolean stepToward(Location target, double reachDistance) {
+                  if (isDeadOrRespawning() || target == null) return false;
                   Location current = getLocation();
                   if (current.getWorld() != target.getWorld()) return false;
 
@@ -517,51 +1002,143 @@ jobs:
                       return true;
                   }
 
-                  Vector dir = target.toVector().subtract(current.toVector()).setY(0).normalize().multiply(0.85);
-                  Location next = current.clone().add(dir);
+                  Vector flat = target.toVector().subtract(current.toVector()).setY(0);
+                  if (flat.lengthSquared() < 0.001) {
+                      lookAt(target);
+                      return true;
+                  }
+                  Vector dir = flat.normalize();
+                  double stepLen = 0.38;
 
-                  if (next.getBlock().getType().isSolid()) {
-                      next.add(0, 1, 0);
-                  } else if (!next.clone().subtract(0, 1, 0).getBlock().getType().isSolid()) {
-                      next.subtract(0, 1, 0);
+                  // Candidate moves: straight, slight left, slight right
+                  Vector[] attempts = new Vector[] {
+                      dir,
+                      new Vector(dir.getX() * 0.85 - dir.getZ() * 0.52, 0, dir.getX() * 0.52 + dir.getZ() * 0.85),
+                      new Vector(dir.getX() * 0.85 + dir.getZ() * 0.52, 0, -dir.getX() * 0.52 + dir.getZ() * 0.85)
+                  };
+
+                  Location chosen = null;
+                  for (Vector v : attempts) {
+                      Location base = current.clone().add(v.getX() * stepLen, 0, v.getZ() * stepLen);
+                      if (isSafeWalkable(base)) {
+                          chosen = base;
+                          break;
+                      }
+                      Location up = base.clone().add(0, 1, 0);
+                      if (isSafeWalkable(up)) {
+                          chosen = up;
+                          break;
+                      }
+                      Location down = base.clone().add(0, -1, 0);
+                      if (isSafeWalkable(down)) {
+                          chosen = down;
+                          break;
+                      }
                   }
 
-                  lookAt(target);
-                  nmsPlayer.setPos(next.getX(), next.getY(), next.getZ());
+                  if (chosen != null) {
+                      float yaw = (float) Math.toDegrees(Math.atan2(-(chosen.getX() - current.getX()), (chosen.getZ() - current.getZ())));
+                      nmsPlayer.setYRot(yaw);
+                      nmsPlayer.setYBodyRot(yaw);
+                      nmsPlayer.setYHeadRot(yaw);
+                      nmsPlayer.setXRot(0f);
+                      nmsPlayer.resetFallDistance();
+                      nmsPlayer.setPos(chosen.getX(), chosen.getY(), chosen.getZ());
+                  } else {
+                      lookAt(target);
+                  }
                   return false;
               }
 
               public void lookAt(Location target) {
+                  if (isDeadOrRespawning() || target == null) return;
                   Location eye = getBukkitEntity().getEyeLocation();
                   Vector dir = target.toVector().subtract(eye.toVector());
+                  double horiz = Math.sqrt(dir.getX() * dir.getX() + dir.getZ() * dir.getZ());
                   float yaw = (float) Math.toDegrees(Math.atan2(-dir.getX(), dir.getZ()));
-                  float pitch = (float) Math.toDegrees(-Math.atan2(dir.getY(), Math.sqrt(dir.getX() * dir.getX() + dir.getZ() * dir.getZ())));
+                  float pitch = (float) Math.toDegrees(-Math.atan2(dir.getY(), Math.max(0.001, horiz)));
+                  pitch = Math.max(-42f, Math.min(42f, pitch));
                   nmsPlayer.setYRot(yaw);
+                  nmsPlayer.setYBodyRot(yaw);
+                  nmsPlayer.setYHeadRot(yaw);
                   nmsPlayer.setXRot(pitch);
-                  nmsPlayer.setYHeadRot(yaw);
               }
 
-              public void lookAroundRandomly() {
-                  float yaw = random.nextFloat() * 360f - 180f;
+              public void lookAroundGently() {
+                  if (isDeadOrRespawning()) return;
+                  float currentYaw = nmsPlayer.getYRot();
+                  float yaw = currentYaw + (random.nextFloat() * 70f - 35f);
+                  float pitch = random.nextFloat() * 20f - 10f;
                   nmsPlayer.setYRot(yaw);
+                  nmsPlayer.setYBodyRot(yaw);
                   nmsPlayer.setYHeadRot(yaw);
+                  nmsPlayer.setXRot(pitch);
               }
 
-              public void swingAndBreak(Block block) {
+              public boolean swingAndBreak(Block block) {
+                  if (isDeadOrRespawning() || block == null || block.isPassable()) return false;
+                  Player bp = getBukkitEntity();
+                  BlockBreakEvent event = new BlockBreakEvent(block, bp);
+                  Bukkit.getPluginManager().callEvent(event);
+                  if (event.isCancelled()) return false;
+
                   nmsPlayer.swing(InteractionHand.MAIN_HAND);
                   Material type = block.getType();
-                  block.breakNaturally(getBukkitEntity().getInventory().getItemInMainHand());
-                  getBukkitEntity().getInventory().addItem(new ItemStack(type, 1));
+                  Location loc = block.getLocation();
+
+                  // Zero-entity-lag break: directly add realistic drop to bot inventory
+                  block.setType(Material.AIR, false);
+                  loc.getWorld().playEffect(loc, Effect.STEP_SOUND, type);
+
+                  ItemStack drop = computeDropFor(type);
+                  if (drop != null) {
+                      bp.getInventory().addItem(drop);
+                  }
+                  return true;
               }
 
-              public void swingAndPlace(Block block, Material material) {
+              private ItemStack computeDropFor(Material type) {
+                  return switch (type) {
+                      case STONE -> {
+                          // Small realistic chance to discover ores while mining stone
+                          int roll = random.nextInt(100);
+                          if (roll < 4) yield new ItemStack(Material.DIAMOND, 1);
+                          if (roll < 14) yield new ItemStack(Material.RAW_IRON, 1 + random.nextInt(2));
+                          if (roll < 22) yield new ItemStack(Material.RAW_GOLD, 1);
+                          if (roll < 34) yield new ItemStack(Material.COAL, 1 + random.nextInt(2));
+                          yield new ItemStack(Material.COBBLESTONE, 1);
+                      }
+                      case COAL_ORE, DEEPSLATE_COAL_ORE -> new ItemStack(Material.COAL, 1 + random.nextInt(2));
+                      case IRON_ORE, DEEPSLATE_IRON_ORE -> new ItemStack(Material.RAW_IRON, 1);
+                      case COPPER_ORE, DEEPSLATE_COPPER_ORE -> new ItemStack(Material.RAW_COPPER, 2 + random.nextInt(3));
+                      case GOLD_ORE, DEEPSLATE_GOLD_ORE -> new ItemStack(Material.RAW_GOLD, 1);
+                      case DIAMOND_ORE, DEEPSLATE_DIAMOND_ORE -> new ItemStack(Material.DIAMOND, 1);
+                      case EMERALD_ORE -> new ItemStack(Material.EMERALD, 1);
+                      case REDSTONE_ORE -> new ItemStack(Material.REDSTONE, 4);
+                      case LAPIS_ORE -> new ItemStack(Material.LAPIS_LAZULI, 4);
+                      default -> new ItemStack(type, 1);
+                  };
+              }
+
+              public boolean swingAndPlace(Block block, Material material) {
+                  if (isDeadOrRespawning() || block == null) return false;
+                  Player bp = getBukkitEntity();
+                  BlockState prev = block.getState();
+                  BlockPlaceEvent event = new BlockPlaceEvent(
+                      block, prev, block.getRelative(BlockFace.DOWN),
+                      new ItemStack(material), bp, true, EquipmentSlot.HAND
+                  );
+                  Bukkit.getPluginManager().callEvent(event);
+                  if (event.isCancelled()) return false;
+
                   nmsPlayer.swing(InteractionHand.MAIN_HAND);
-                  block.setType(material);
-                  block.getWorld().playSound(block.getLocation(), Sound.BLOCK_WOOD_PLACE, 0.8f, 1.0f);
+                  block.setType(material, false);
+                  block.getWorld().playSound(block.getLocation(), Sound.BLOCK_WOOD_PLACE, 0.7f, 1.0f);
+                  return true;
               }
 
               public void equipBestTool(Material targetBlock) {
-                  Material tool = targetBlock.name().contains("LOG") ? Material.STONE_AXE : Material.STONE_PICKAXE;
+                  Material tool = targetBlock.name().contains("LOG") ? Material.IRON_AXE : Material.IRON_PICKAXE;
                   getBukkitEntity().getInventory().setItemInMainHand(new ItemStack(tool));
               }
 
@@ -573,11 +1150,41 @@ jobs:
                   return total;
               }
 
+              public int countAnyLogs() {
+                  int total = 0;
+                  for (ItemStack item : getBukkitEntity().getInventory().getContents()) {
+                      if (item != null && LOG_TYPES.contains(item.getType())) total += item.getAmount();
+                  }
+                  return total;
+              }
+
+              public int countSellableItems() {
+                  int total = 0;
+                  for (ItemStack item : getBukkitEntity().getInventory().getContents()) {
+                      if (item != null && isSellable(item.getType())) total += item.getAmount();
+                  }
+                  return total;
+              }
+
+              public boolean isSellable(Material mat) {
+                  return mat == Material.COBBLESTONE || mat == Material.COAL || mat == Material.RAW_IRON
+                      || mat == Material.RAW_COPPER || mat == Material.RAW_GOLD || mat == Material.DIAMOND
+                      || mat == Material.EMERALD || mat == Material.REDSTONE || mat == Material.LAPIS_LAZULI
+                      || mat == Material.ANDESITE || mat == Material.GRANITE || mat == Material.DIORITE
+                      || LOG_TYPES.contains(mat);
+              }
+
               public void convertLogsToPlanks() {
-                  int logs = countItem(Material.OAK_LOG);
-                  if (logs > 0) {
-                      getBukkitEntity().getInventory().remove(Material.OAK_LOG);
-                      getBukkitEntity().getInventory().addItem(new ItemStack(Material.OAK_PLANKS, logs * 4));
+                  Inventory inv = getBukkitEntity().getInventory();
+                  for (int i = 0; i < inv.getSize(); i++) {
+                      ItemStack stack = inv.getItem(i);
+                      if (stack != null && LOG_TYPES.contains(stack.getType()) && stack.getAmount() >= 4) {
+                          int use = Math.min(4, stack.getAmount());
+                          stack.setAmount(stack.getAmount() - use);
+                          if (stack.getAmount() <= 0) inv.setItem(i, null);
+                          inv.addItem(new ItemStack(Material.OAK_PLANKS, use * 4));
+                          return;
+                      }
                   }
               }
 
@@ -587,15 +1194,36 @@ jobs:
                   }
               }
 
-              public Block findNearestBlock(Material mat, int radius) {
+              private boolean canScanNow() {
+                  long now = System.currentTimeMillis();
+                  if (now - lastScanMs < 3500L) return false;
+                  if (!plugin.tryConsumeBlockScanBudget()) return false;
+                  lastScanMs = now;
+                  return true;
+              }
+
+              /** Lag-safe, loaded-chunks-only scan for ANY natural tree log. */
+              public Block findNearestLog() {
+                  if (!canScanNow()) return null;
                   Location origin = getLocation();
+                  World world = origin.getWorld();
+                  if (world == null) return null;
+
+                  int radius = Math.min(16, Math.max(6, plugin.getConfig().getInt("performance.block-scan-radius", 12)));
                   Block best = null;
                   double bestDist = Double.MAX_VALUE;
+                  int ox = origin.getBlockX();
+                  int oy = origin.getBlockY();
+                  int oz = origin.getBlockZ();
+
                   for (int x = -radius; x <= radius; x += 2) {
-                      for (int y = -4; y <= 8; y++) {
-                          for (int z = -radius; z <= radius; z += 2) {
-                              Block b = origin.getWorld().getBlockAt(origin.getBlockX() + x, origin.getBlockY() + y, origin.getBlockZ() + z);
-                              if (b.getType() == mat) {
+                      for (int z = -radius; z <= radius; z += 2) {
+                          int bx = ox + x;
+                          int bz = oz + z;
+                          if (!world.isChunkLoaded(bx >> 4, bz >> 4)) continue;
+                          for (int y = -2; y <= 5; y++) {
+                              Block b = world.getBlockAt(bx, oy + y, bz);
+                              if (LOG_TYPES.contains(b.getType())) {
                                   double d = b.getLocation().distanceSquared(origin);
                                   if (d < bestDist) {
                                       bestDist = d;
@@ -608,37 +1236,81 @@ jobs:
                   return best;
               }
 
-              public Block findNearestMineable(int radius) {
-                  List<Material> targets = List.of(Material.COAL_ORE, Material.IRON_ORE, Material.STONE, Material.COBBLESTONE);
-                  for (Material m : targets) {
-                      Block b = findNearestBlock(m, radius);
-                      if (b != null) return b;
+              /** Lag-safe, single-pass scan for ores & stone in loaded chunks only. */
+              public Block findNearestMineable() {
+                  if (!canScanNow()) return null;
+                  Location origin = getLocation();
+                  World world = origin.getWorld();
+                  if (world == null) return null;
+
+                  int radius = Math.min(16, Math.max(6, plugin.getConfig().getInt("performance.block-scan-radius", 12)));
+                  Block bestOre = null;
+                  double bestOreDist = Double.MAX_VALUE;
+                  Block bestStone = null;
+                  double bestStoneDist = Double.MAX_VALUE;
+
+                  int ox = origin.getBlockX();
+                  int oy = origin.getBlockY();
+                  int oz = origin.getBlockZ();
+
+                  for (int x = -radius; x <= radius; x += 2) {
+                      for (int z = -radius; z <= radius; z += 2) {
+                          int bx = ox + x;
+                          int bz = oz + z;
+                          if (!world.isChunkLoaded(bx >> 4, bz >> 4)) continue;
+                          for (int y = -3; y <= 3; y++) {
+                              Block b = world.getBlockAt(bx, oy + y, bz);
+                              Material m = b.getType();
+                              if (!MINEABLE_TYPES.contains(m)) continue;
+                              double d = b.getLocation().distanceSquared(origin);
+                              if (m.name().endsWith("_ORE")) {
+                                  if (d < bestOreDist) {
+                                      bestOreDist = d;
+                                      bestOre = b;
+                                  }
+                              } else if (d < bestStoneDist) {
+                                  bestStoneDist = d;
+                                  bestStone = b;
+                              }
+                          }
+                      }
                   }
-                  return null;
+                  return bestOre != null ? bestOre : bestStone;
               }
 
-              public void depositSurplusTo(Inventory chestInv, List<Material> materials) {
+              public void depositSurplusTo(Inventory chestInv) {
                   Inventory botInv = getBukkitEntity().getInventory();
-                  for (Material m : materials) {
-                      for (int i = 0; i < botInv.getSize(); i++) {
-                          ItemStack stack = botInv.getItem(i);
-                          if (stack != null && stack.getType() == m) {
-                              chestInv.addItem(stack.clone());
-                              botInv.setItem(i, null);
+                  for (int i = 0; i < botInv.getSize(); i++) {
+                      ItemStack stack = botInv.getItem(i);
+                      if (stack == null) continue;
+                      Material m = stack.getType();
+                      if (m == Material.COBBLESTONE || m == Material.ANDESITE || m == Material.GRANITE || m == Material.DIORITE) {
+                          if (stack.getAmount() > 16) {
+                              ItemStack toStore = stack.clone();
+                              toStore.setAmount(stack.getAmount() - 16);
+                              chestInv.addItem(toStore);
+                              stack.setAmount(16);
                           }
                       }
                   }
               }
 
               public void playChestOpenAnimation(Location chestLoc) {
+                  if (isDeadOrRespawning()) return;
                   nmsPlayer.swing(InteractionHand.MAIN_HAND);
-                  chestLoc.getWorld().playSound(chestLoc, Sound.BLOCK_CHEST_OPEN, 0.8f, 1.0f);
+                  chestLoc.getWorld().playSound(chestLoc, Sound.BLOCK_CHEST_OPEN, 0.7f, 1.0f);
               }
 
-              public void wanderNear(Location origin, int radius) {
+              public Location pickNearbyWanderPoint(Location origin, int radius) {
                   double dx = (random.nextDouble() * 2 - 1) * radius;
                   double dz = (random.nextDouble() * 2 - 1) * radius;
-                  moveToward(origin.clone().add(dx, 0, dz), 2.0);
+                  Location candidate = origin.clone().add(dx, 0, dz);
+                  World w = candidate.getWorld();
+                  if (w != null && w.isChunkLoaded(candidate.getBlockX() >> 4, candidate.getBlockZ() >> 4)) {
+                      int hy = w.getHighestBlockYAt(candidate);
+                      candidate.setY(hy + 1);
+                  }
+                  return candidate;
               }
           }
           EOF
@@ -714,6 +1386,8 @@ jobs:
           import org.bukkit.Material;
           import org.bukkit.block.Block;
           import org.bukkit.block.Chest;
+          import org.bukkit.configuration.ConfigurationSection;
+          import org.bukkit.inventory.Inventory;
           import org.bukkit.inventory.ItemStack;
 
           import java.util.List;
@@ -729,9 +1403,14 @@ jobs:
               private BotState state = BotState.FRESH_SPAWN;
               private Location homeOrigin;
               private Location chestLocation;
+              private Location currentWalkTarget;
+              private Block cachedBlockTarget;
+
               private int buildIndex = 0;
               private int idleTicks = 0;
-              private boolean rtpTriggered = false;
+              private int rtpWaitTicks = 0;
+              private int protectedFailures = 0;
+              private boolean rtpQueued = false;
 
               public BotBrain(StrudBotsPlugin plugin, SurvivalBot bot, Location initialOrigin) {
                   this.plugin = plugin;
@@ -740,7 +1419,39 @@ jobs:
                   this.homeOrigin = initialOrigin.clone();
               }
 
+              public BotState getState() {
+                  return state;
+              }
+
+              /** Called after the bot cleanly respawns from a death. */
+              public void onRespawned() {
+                  this.currentWalkTarget = null;
+                  this.cachedBlockTarget = null;
+                  this.chestLocation = null;
+                  this.buildIndex = 0;
+                  this.idleTicks = 0;
+                  this.rtpWaitTicks = 0;
+                  this.protectedFailures = 0;
+                  this.rtpQueued = false;
+                  this.homeOrigin = bot.getLocation().clone();
+                  this.state = plugin.getConfig().getBoolean("settings.rtp-on-respawn", true)
+                      ? BotState.FRESH_SPAWN
+                      : BotState.GATHER_WOOD;
+              }
+
+              /** Fast 2-tick smooth walking step (no block scanning). */
+              public void tickMovementStep() {
+                  if (bot.isDeadOrRespawning()) return;
+                  if (currentWalkTarget != null) {
+                      if (bot.stepToward(currentWalkTarget, 2.2)) {
+                          currentWalkTarget = null;
+                      }
+                  }
+              }
+
               public void tick() {
+                  if (bot.isDeadOrRespawning()) return;
+
                   switch (state) {
                       case FRESH_SPAWN -> handleFreshSpawn();
                       case GATHER_WOOD -> handleWoodcutting();
@@ -754,11 +1465,17 @@ jobs:
               }
 
               private void handleFreshSpawn() {
-                  if (plugin.getConfig().getBoolean("settings.use-rtp-on-spawn", true) && !rtpTriggered) {
-                      rtpTriggered = true;
-                      int rtpSlot = plugin.getConfig().getInt("gui-slots.rtp-overworld", 11);
-                      cmd.runGuiCommandAndClick(bot, "rtp", rtpSlot, 10L);
-                      return;
+                  if (plugin.getConfig().getBoolean("settings.use-rtp-on-spawn", true)) {
+                      if (!rtpQueued) {
+                          rtpQueued = true;
+                          rtpWaitTicks = 0;
+                          int rtpSlot = plugin.getConfig().getInt("economy.gui-slots.rtp-overworld", 11);
+                          cmd.queueRtp(bot, rtpSlot);
+                          return;
+                      }
+                      rtpWaitTicks++;
+                      // Wait briefly for staggered RTP teleport to land
+                      if (rtpWaitTicks < 6) return;
                   }
                   this.homeOrigin = bot.getLocation().clone();
                   cmd.runCommand(bot, "sethome base");
@@ -766,42 +1483,80 @@ jobs:
               }
 
               private void handleWoodcutting() {
-                  if (bot.countItem(Material.OAK_LOG) >= 12) {
+                  if (bot.countAnyLogs() >= 10) {
+                      cachedBlockTarget = null;
                       state = BotState.CRAFTING;
                       return;
                   }
-                  Block log = bot.findNearestBlock(Material.OAK_LOG, 28);
-                  if (log == null) {
-                      bot.wanderNear(homeOrigin, 20);
+
+                  if (cachedBlockTarget == null || cachedBlockTarget.isPassable()) {
+                      cachedBlockTarget = bot.findNearestLog();
+                  }
+
+                  if (cachedBlockTarget == null) {
+                      if (currentWalkTarget == null) {
+                          currentWalkTarget = bot.pickNearbyWanderPoint(homeOrigin, 16);
+                      }
                       return;
                   }
-                  if (bot.moveToward(log.getLocation(), 3.0)) {
-                      bot.equipBestTool(log.getType());
-                      bot.swingAndBreak(log);
+
+                  Location logLoc = cachedBlockTarget.getLocation().add(0.5, 0, 0.5);
+                  if (bot.getLocation().distanceSquared(logLoc) <= 12.0) {
+                      currentWalkTarget = null;
+                      bot.lookAt(logLoc);
+                      bot.equipBestTool(cachedBlockTarget.getType());
+                      boolean broke = bot.swingAndBreak(cachedBlockTarget);
+                      cachedBlockTarget = null;
+                      if (!broke) handleProtectedZoneFailure();
+                  } else {
+                      currentWalkTarget = logLoc;
                   }
               }
 
               private void handleCrafting() {
                   bot.convertLogsToPlanks();
-                  bot.ensureItem(Material.STONE_PICKAXE, 1);
-                  bot.ensureItem(Material.STONE_AXE, 1);
+                  bot.ensureItem(Material.IRON_PICKAXE, 1);
+                  bot.ensureItem(Material.IRON_AXE, 1);
                   bot.ensureItem(Material.CHEST, 1);
-                  state = (chestLocation == null) ? BotState.BUILD_HOUSE : BotState.MINING;
+                  if (chestLocation == null && bot.countItem(Material.COBBLESTONE) >= 16) {
+                      state = BotState.BUILD_HOUSE;
+                  } else {
+                      state = BotState.MINING;
+                  }
               }
 
               private void handleMining() {
-                  if (bot.countItem(Material.COBBLESTONE) >= 24) {
-                      state = BotState.DEPOSIT_LOOT;
+                  if (bot.countSellableItems() >= 20) {
+                      cachedBlockTarget = null;
+                      if (chestLocation == null && bot.countItem(Material.COBBLESTONE) >= 16) {
+                          state = BotState.BUILD_HOUSE;
+                      } else {
+                          state = BotState.ECONOMY_CYCLE;
+                      }
                       return;
                   }
-                  Block target = bot.findNearestMineable(24);
-                  if (target == null) {
-                      bot.wanderNear(homeOrigin, 18);
+
+                  if (cachedBlockTarget == null || cachedBlockTarget.isPassable()) {
+                      cachedBlockTarget = bot.findNearestMineable();
+                  }
+
+                  if (cachedBlockTarget == null) {
+                      if (currentWalkTarget == null) {
+                          currentWalkTarget = bot.pickNearbyWanderPoint(homeOrigin, 16);
+                      }
                       return;
                   }
-                  if (bot.moveToward(target.getLocation(), 3.0)) {
-                      bot.equipBestTool(target.getType());
-                      bot.swingAndBreak(target);
+
+                  Location targetLoc = cachedBlockTarget.getLocation().add(0.5, 0, 0.5);
+                  if (bot.getLocation().distanceSquared(targetLoc) <= 12.0) {
+                      currentWalkTarget = null;
+                      bot.lookAt(targetLoc);
+                      bot.equipBestTool(cachedBlockTarget.getType());
+                      boolean broke = bot.swingAndBreak(cachedBlockTarget);
+                      cachedBlockTarget = null;
+                      if (!broke) handleProtectedZoneFailure();
+                  } else {
+                      currentWalkTarget = targetLoc;
                   }
               }
 
@@ -814,59 +1569,133 @@ jobs:
                   HouseBlueprint.BlockStep step = steps.get(buildIndex);
                   Location target = homeOrigin.clone().add(step.dx(), step.dy(), step.dz());
 
-                  if (bot.moveToward(target, 4.0)) {
-                      bot.swingAndPlace(target.getBlock(), step.material());
+                  if (bot.getLocation().distanceSquared(target) <= 20.0) {
+                      currentWalkTarget = null;
+                      bot.lookAt(target);
+                      boolean placed = bot.swingAndPlace(target.getBlock(), step.material());
+                      if (!placed) {
+                          handleProtectedZoneFailure();
+                          return;
+                      }
                       if (step.material() == Material.CHEST) {
                           chestLocation = target;
                       }
                       buildIndex++;
+                  } else {
+                      currentWalkTarget = target;
                   }
               }
 
               private void handleDeposit() {
                   if (chestLocation == null || !(chestLocation.getBlock().getState() instanceof Chest chest)) {
-                      state = BotState.BUILD_HOUSE;
+                      state = BotState.ECONOMY_CYCLE;
                       return;
                   }
-                  if (bot.moveToward(chestLocation, 3.0)) {
+                  if (bot.getLocation().distanceSquared(chestLocation) <= 12.0) {
+                      currentWalkTarget = null;
+                      bot.lookAt(chestLocation);
                       bot.playChestOpenAnimation(chestLocation);
-                      bot.depositSurplusTo(chest.getBlockInventory(), List.of(
-                          Material.COBBLESTONE, Material.COAL, Material.RAW_IRON, Material.OAK_LOG
-                      ));
+                      bot.depositSurplusTo(chest.getBlockInventory());
                       state = BotState.ECONOMY_CYCLE;
+                  } else {
+                      currentWalkTarget = chestLocation;
                   }
               }
 
               private void handleEconomyCycle() {
-                  int action = random.nextInt(4);
-                  if (action == 0) {
-                      int min = plugin.getConfig().getInt("settings.min-ah-price", 1500);
-                      int max = plugin.getConfig().getInt("settings.max-ah-price", 25000);
-                      int price = min + random.nextInt(Math.max(1, max - min));
-                      bot.getBukkitEntity().getInventory().setItemInMainHand(new ItemStack(Material.COBBLESTONE, 32));
-                      cmd.listHeldItemOnAh(bot, price);
-                  } else if (action == 1) {
-                      int sellSlot = plugin.getConfig().getInt("gui-slots.sell-confirm", 49);
-                      cmd.runGuiCommandAndClick(bot, "sell", sellSlot, 10L);
-                  } else if (action == 2) {
+                  // 1. Try listing a valuable item on /ah above market price (respecting global AH cooldown)
+                  boolean listedAh = tryListAboveMarketOnAh();
+
+                  // 2. Run /sell GUI with remaining sellable mined items
+                  if (!listedAh || bot.countSellableItems() >= 8) {
+                      String sellCmd = plugin.getConfig().getString("economy.sell-command", "sell");
+                      int sellSlot = plugin.getConfig().getInt("economy.gui-slots.sell-confirm", 49);
+                      cmd.runSellGuiAndDeposit(bot, sellCmd, sellSlot);
+                  }
+
+                  // 3. Occasional utility command (/ec or /daily)
+                  int extra = random.nextInt(5);
+                  if (extra == 0) {
                       cmd.runCommand(bot, "ec");
-                  } else {
+                  } else if (extra == 1) {
                       cmd.runCommand(bot, "daily");
                   }
+
                   idleTicks = 0;
                   state = BotState.IDLE;
               }
 
+              private boolean tryListAboveMarketOnAh() {
+                  if (!cmd.canPostToAh()) return false;
+
+                  ConfigurationSection marketSection = plugin.getConfig().getConfigurationSection("economy.market-prices");
+                  if (marketSection == null) return false;
+
+                  Inventory inv = bot.getBukkitEntity().getInventory();
+                  int bestSlot = -1;
+                  double bestMarketVal = 0;
+
+                  // Pick the highest-value real stack in the bot's inventory
+                  for (int i = 0; i < inv.getSize(); i++) {
+                      ItemStack stack = inv.getItem(i);
+                      if (stack == null || stack.getType().isAir()) continue;
+                      String key = stack.getType().name();
+                      if (!marketSection.contains(key)) continue;
+                      double unit = marketSection.getDouble(key, 0);
+                      double totalVal = unit * stack.getAmount();
+                      if (totalVal > bestMarketVal && totalVal >= 100) {
+                          bestMarketVal = totalVal;
+                          bestSlot = i;
+                      }
+                  }
+
+                  if (bestSlot == -1) return false;
+
+                  ItemStack chosen = inv.getItem(bestSlot);
+                  if (chosen == null) return false;
+
+                  double minMarkup = Math.max(1.05, plugin.getConfig().getDouble("economy.ah-markup-min", 1.18));
+                  double maxMarkup = Math.max(minMarkup, plugin.getConfig().getDouble("economy.ah-markup-max", 1.65));
+                  double markup = minMarkup + (random.nextDouble() * (maxMarkup - minMarkup));
+                  int rawPrice = (int) Math.ceil(bestMarketVal * markup);
+                  int cleanPrice = roundToHumanPrice(rawPrice);
+
+                  // Swap chosen stack into main hand and list via /ah add <price>
+                  ItemStack previousHand = inv.getItemInMainHand();
+                  inv.setItem(bestSlot, previousHand);
+                  inv.setItemInMainHand(chosen);
+
+                  cmd.markAhPosted();
+                  cmd.listHeldItemOnAh(bot, cleanPrice);
+                  return true;
+              }
+
+              private int roundToHumanPrice(int price) {
+                  if (price >= 10000) return ((price + 499) / 500) * 500;
+                  if (price >= 1000) return ((price + 99) / 100) * 100;
+                  if (price >= 200) return ((price + 49) / 50) * 50;
+                  return Math.max(50, ((price + 9) / 10) * 10);
+              }
+
               private void handleIdle() {
-                  bot.lookAroundRandomly();
+                  bot.lookAroundGently();
                   idleTicks++;
                   if (idleTicks == 1) {
                       cmd.toggleAfk(bot);
                   }
-                  if (idleTicks >= 20) {
+                  if (idleTicks >= 16) {
                       cmd.toggleAfk(bot);
                       cmd.runCommand(bot, "home base");
-                      state = BotState.GATHER_WOOD;
+                      state = random.nextBoolean() ? BotState.MINING : BotState.GATHER_WOOD;
+                  }
+              }
+
+              private void handleProtectedZoneFailure() {
+                  protectedFailures++;
+                  if (protectedFailures >= 3) {
+                      protectedFailures = 0;
+                      rtpQueued = false;
+                      state = BotState.FRESH_SPAWN;
                   }
               }
           }
@@ -875,6 +1704,7 @@ jobs:
           cat << 'EOF' > src/main/java/net/strudsmp/bots/commands/BotCommandController.java
           package net.strudsmp.bots.commands;
 
+          import net.strudsmp.bots.StrudBotsPlugin;
           import net.strudsmp.bots.bot.SurvivalBot;
           import org.bukkit.Bukkit;
           import org.bukkit.entity.Player;
@@ -882,34 +1712,68 @@ jobs:
           import org.bukkit.event.inventory.InventoryAction;
           import org.bukkit.event.inventory.InventoryClickEvent;
           import org.bukkit.event.inventory.InventoryType;
+          import org.bukkit.inventory.Inventory;
           import org.bukkit.inventory.InventoryView;
-          import org.bukkit.plugin.Plugin;
+          import org.bukkit.inventory.ItemStack;
 
           public class BotCommandController {
 
-              private final Plugin plugin;
+              private final StrudBotsPlugin plugin;
+              private long nextRtpAllowedMs = 0L;
+              private long lastAhPostMs = 0L;
 
-              public BotCommandController(Plugin plugin) {
+              public BotCommandController(StrudBotsPlugin plugin) {
                   this.plugin = plugin;
               }
 
               public void runCommand(SurvivalBot bot, String commandWithoutSlash) {
+                  if (bot.isDeadOrRespawning()) return;
                   Player player = bot.getBukkitEntity();
-                  Bukkit.getScheduler().runTask(plugin, () -> player.performCommand(commandWithoutSlash));
+                  Bukkit.getScheduler().runTask(plugin, () -> {
+                      if (!bot.isDeadOrRespawning()) {
+                          player.performCommand(commandWithoutSlash);
+                      }
+                  });
+              }
+
+              public boolean canPostToAh() {
+                  long cdMs = plugin.getConfig().getLong("economy.ah-global-cooldown-seconds", 90L) * 1000L;
+                  return (System.currentTimeMillis() - lastAhPostMs) >= cdMs;
+              }
+
+              public void markAhPosted() {
+                  this.lastAhPostMs = System.currentTimeMillis();
               }
 
               public void listHeldItemOnAh(SurvivalBot bot, int price) {
                   runCommand(bot, "ah add " + price);
               }
 
+              /** Staggers /rtp globally so bots never trigger chunk-generation lag spikes. */
+              public void queueRtp(SurvivalBot bot, int rtpSlot) {
+                  long cooldownMs = Math.max(20L, plugin.getConfig().getLong("performance.rtp-global-cooldown-ticks", 30L)) * 50L;
+                  long now = System.currentTimeMillis();
+                  long scheduledAt = Math.max(now, nextRtpAllowedMs);
+                  nextRtpAllowedMs = scheduledAt + cooldownMs;
+                  long delayTicks = Math.max(1L, (scheduledAt - now) / 50L);
+
+                  Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                      if (!bot.isDeadOrRespawning()) {
+                          runGuiCommandAndClick(bot, "rtp", rtpSlot, 10L);
+                      }
+                  }, delayTicks);
+              }
+
               public void runGuiCommandAndClick(SurvivalBot bot, String command, int slotToClick, long delayTicks) {
                   Player player = bot.getBukkitEntity();
                   Bukkit.getScheduler().runTask(plugin, () -> {
+                      if (bot.isDeadOrRespawning()) return;
                       player.performCommand(command);
 
                       Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                          if (bot.isDeadOrRespawning()) return;
                           InventoryView view = player.getOpenInventory();
-                          if (view == null || slotToClick >= view.getTopInventory().getSize()) return;
+                          if (view == null || slotToClick < 0 || slotToClick >= view.getTopInventory().getSize()) return;
 
                           InventoryClickEvent click = new InventoryClickEvent(
                               view,
@@ -923,12 +1787,374 @@ jobs:
                   });
               }
 
+              /** Opens /sell, deposits mined sellable items into the sell GUI, clicks confirm, and closes. */
+              public void runSellGuiAndDeposit(SurvivalBot bot, String sellCmd, int confirmSlot) {
+                  Player player = bot.getBukkitEntity();
+                  Bukkit.getScheduler().runTask(plugin, () -> {
+                      if (bot.isDeadOrRespawning()) return;
+                      player.performCommand(sellCmd);
+
+                      Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                          if (bot.isDeadOrRespawning()) return;
+                          InventoryView view = player.getOpenInventory();
+                          if (view == null) return;
+                          Inventory top = view.getTopInventory();
+                          if (top.getType() != InventoryType.CHEST) return;
+
+                          Inventory botInv = player.getInventory();
+                          int maxDepositSlot = Math.min(top.getSize(), confirmSlot > 0 ? confirmSlot : top.getSize());
+
+                          for (int i = 0; i < botInv.getSize(); i++) {
+                              ItemStack stack = botInv.getItem(i);
+                              if (stack == null || !bot.isSellable(stack.getType())) continue;
+
+                              int emptySlot = findEmptySlot(top, maxDepositSlot);
+                              if (emptySlot == -1) break;
+                              top.setItem(emptySlot, stack.clone());
+                              botInv.setItem(i, null);
+                          }
+
+                          if (confirmSlot >= 0 && confirmSlot < top.getSize()) {
+                              Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                                  if (bot.isDeadOrRespawning()) return;
+                                  InventoryView open = player.getOpenInventory();
+                                  if (open != null && confirmSlot < open.getTopInventory().getSize()) {
+                                      InventoryClickEvent click = new InventoryClickEvent(
+                                          open,
+                                          InventoryType.SlotType.CONTAINER,
+                                          confirmSlot,
+                                          ClickType.LEFT,
+                                          InventoryAction.PICKUP_ALL
+                                      );
+                                      Bukkit.getPluginManager().callEvent(click);
+                                  }
+                                  Bukkit.getScheduler().runTaskLater(plugin, player::closeInventory, 5L);
+                              }, 6L);
+                          } else {
+                              Bukkit.getScheduler().runTaskLater(plugin, player::closeInventory, 6L);
+                          }
+                      }, 8L);
+                  });
+              }
+
+              private int findEmptySlot(Inventory inv, int limit) {
+                  for (int i = 0; i < limit; i++) {
+                      ItemStack item = inv.getItem(i);
+                      if (item == null || item.getType().isAir()) return i;
+                  }
+                  return -1;
+              }
+
               public void toggleAfk(SurvivalBot bot) {
                   runCommand(bot, "afk");
               }
 
               public void duelBot(SurvivalBot challenger, SurvivalBot target) {
                   runCommand(challenger, "duel " + target.getName());
+              }
+          }
+          EOF
+
+          cat << 'EOF' > src/main/java/net/strudsmp/bots/chat/BotChatEngine.java
+          package net.strudsmp.bots.chat;
+
+          import net.strudsmp.bots.StrudBotsPlugin;
+          import net.strudsmp.bots.ai.BotBrain;
+          import net.strudsmp.bots.ai.BotState;
+          import net.strudsmp.bots.bot.SurvivalBot;
+          import org.bukkit.Bukkit;
+          import org.bukkit.entity.Player;
+
+          import java.util.*;
+          import java.util.concurrent.ConcurrentHashMap;
+
+          public class BotChatEngine {
+
+              public enum Personality {
+                  QUIET,   // Rarely chats (feels realistic since many players lurk)
+                  CHILL,   // Short, lowercase, friendly
+                  GRINDER, // Economy / mining / ah focused
+                  HYPE     // Casual SMP slang
+              }
+
+              private final StrudBotsPlugin plugin;
+              private final Random random = new Random();
+              private final Map<UUID, Personality> personalities = new ConcurrentHashMap<>();
+              private final Map<UUID, Long> botCooldowns = new ConcurrentHashMap<>();
+              private final Deque<String> recentMessages = new ArrayDeque<>();
+
+              private long nextAmbientAtMs = System.currentTimeMillis() + 45_000L;
+              private long lastReplyAtMs = 0L;
+
+              public BotChatEngine(StrudBotsPlugin plugin) {
+                  this.plugin = plugin;
+              }
+
+              public void assignPersonality(SurvivalBot bot) {
+                  int roll = random.nextInt(100);
+                  Personality p;
+                  if (roll < 35) p = Personality.QUIET;
+                  else if (roll < 68) p = Personality.CHILL;
+                  else if (roll < 90) p = Personality.GRINDER;
+                  else p = Personality.HYPE;
+                  personalities.put(bot.getUniqueId(), p);
+              }
+
+              public void removeBot(SurvivalBot bot) {
+                  personalities.remove(bot.getUniqueId());
+                  botCooldowns.remove(bot.getUniqueId());
+              }
+
+              public void clearAll() {
+                  personalities.clear();
+                  botCooldowns.clear();
+              }
+
+              /** Periodic natural ambient chatter (only when at least 1 real player is online). */
+              public void tickAmbient() {
+                  if (!plugin.getConfig().getBoolean("chat.enabled", true)) return;
+                  if (!hasRealPlayerOnline()) return;
+
+                  long now = System.currentTimeMillis();
+                  if (now < nextAmbientAtMs) return;
+
+                  int minSec = Math.max(20, plugin.getConfig().getInt("chat.ambient-min-seconds", 55));
+                  int maxSec = Math.max(minSec + 10, plugin.getConfig().getInt("chat.ambient-max-seconds", 135));
+                  nextAmbientAtMs = now + (minSec + random.nextInt(maxSec - minSec + 1)) * 1000L;
+
+                  SurvivalBot speaker = pickTalkativeBot(false);
+                  if (speaker == null) return;
+
+                  List<String> pool = plugin.getConfig().getStringList("chat.ambient-messages");
+                  if (pool.isEmpty()) return;
+
+                  String line = pickNonRepeating(pool);
+                  if (line != null) {
+                      scheduleHumanChat(speaker, line, 20L);
+                  }
+              }
+
+              public void onRealPlayerJoin(Player joined) {
+                  if (!plugin.getConfig().getBoolean("chat.enabled", true)) return;
+                  double chance = plugin.getConfig().getDouble("chat.join-greet-chance", 0.25);
+                  if (random.nextDouble() > chance) return;
+
+                  SurvivalBot bot = pickTalkativeBot(false);
+                  if (bot == null) return;
+
+                  List<String> lines = List.of("wb", "yo", "wb " + joined.getName().toLowerCase(), "sup", "welcome");
+                  String msg = pickNonRepeating(lines);
+                  if (msg != null) {
+                      scheduleHumanChat(bot, msg, 60L + random.nextInt(70));
+                  }
+              }
+
+              public void onRealPlayerDeath(Player victim) {
+                  if (!plugin.getConfig().getBoolean("chat.enabled", true)) return;
+                  double chance = plugin.getConfig().getDouble("chat.death-react-chance", 0.30);
+                  if (random.nextDouble() > chance) return;
+
+                  SurvivalBot bot = pickTalkativeBot(false);
+                  if (bot == null) return;
+
+                  List<String> lines = List.of("rip", "oof", "f", "rip lol", "noo");
+                  String msg = pickNonRepeating(lines);
+                  if (msg != null) {
+                      scheduleHumanChat(bot, msg, 40L + random.nextInt(55));
+                  }
+              }
+
+              public void onBotDied(SurvivalBot bot) {
+                  if (!plugin.getConfig().getBoolean("chat.enabled", true)) return;
+                  if (!hasRealPlayerOnline()) return;
+                  double chance = plugin.getConfig().getDouble("chat.bot-death-react-chance", 0.25);
+                  if (random.nextDouble() > chance) return;
+
+                  List<String> lines = List.of("bro no way", "rip my stuff", "bruh", "welp time to rtp again", "hate dying like that");
+                  String msg = pickNonRepeating(lines);
+                  if (msg != null) {
+                      scheduleHumanChat(bot, msg, 35L + random.nextInt(45));
+                  }
+              }
+
+              /** Interactive, state-aware chat responses to real players. */
+              public void onRealPlayerChat(Player speaker, String rawMessage) {
+                  if (!plugin.getConfig().getBoolean("chat.enabled", true)) return;
+                  if (rawMessage == null || rawMessage.isBlank() || rawMessage.startsWith("/")) return;
+
+                  long now = System.currentTimeMillis();
+                  long globalCd = plugin.getConfig().getLong("chat.reply-global-cooldown-seconds", 10L) * 1000L;
+                  if (now - lastReplyAtMs < globalCd) return;
+
+                  String lower = rawMessage.toLowerCase(Locale.ROOT).trim();
+
+                  // 1. Check if the player directly mentioned a specific bot's name
+                  SurvivalBot mentioned = findMentionedBot(lower);
+                  if (mentioned != null) {
+                      double mentionChance = plugin.getConfig().getDouble("chat.mention-reply-chance", 0.85);
+                      if (random.nextDouble() <= mentionChance) {
+                          String reply = buildStateAwareMentionReply(mentioned, lower, speaker.getName());
+                          if (reply != null) {
+                              lastReplyAtMs = now;
+                              scheduleHumanChat(mentioned, reply, calcTypingDelayTicks(reply));
+                              return;
+                          }
+                      }
+                  }
+
+                  // 2. Context-matched casual SMP responses
+                  double replyChance = plugin.getConfig().getDouble("chat.reply-chance", 0.45);
+                  if (random.nextDouble() > replyChance) return;
+
+                  SurvivalBot responder = pickTalkativeBot(false);
+                  if (responder == null) return;
+
+                  String reply = matchContextualReply(responder, lower);
+                  if (reply != null) {
+                      lastReplyAtMs = now;
+                      scheduleHumanChat(responder, reply, calcTypingDelayTicks(reply));
+                  }
+              }
+
+              private String buildStateAwareMentionReply(SurvivalBot bot, String lowerMsg, String playerName) {
+                  BotBrain brain = plugin.getBrain(bot.getName());
+                  BotState st = (brain != null) ? brain.getState() : BotState.IDLE;
+
+                  if (containsAny(lowerMsg, "wyd", "what u doing", "what are you doing", "where", "u at")) {
+                      return switch (st) {
+                          case MINING -> pickNonRepeating(List.of("just mining rn", "in a cave grinding ores", "mining cobble and iron"));
+                          case GATHER_WOOD -> pickNonRepeating(List.of("chopping wood rn", "getting logs for my base"));
+                          case BUILD_HOUSE -> pickNonRepeating(List.of("building my starter base", "putting a little house together"));
+                          case IDLE -> pickNonRepeating(List.of("chilling afk for a sec", "just taking a quick break"));
+                          case ECONOMY_CYCLE -> pickNonRepeating(List.of("checking /ah and selling stuff", "selling my loot rn"));
+                          default -> pickNonRepeating(List.of("just grinding survival", "exploring after rtp"));
+                      };
+                  }
+                  if (containsWord(lowerMsg, "bot", "bots", "real", "fake", "ai")) {
+                      return pickNonRepeating(List.of("nah im just grinding lol", "bro what", "??", "im just chillin"));
+                  }
+                  if (containsWord(lowerMsg, "team", "duel", "1v1", "pvp", "tpa")) {
+                      return pickNonRepeating(List.of("maybe in a bit im grinding", "still gearing up ngl", "gimme a few mins"));
+                  }
+                  return pickNonRepeating(List.of("yo?", "yeah?", "what up", "sup", "one sec im busy"));
+              }
+
+              private String matchContextualReply(SurvivalBot bot, String lower) {
+                  if (lower.length() <= 26 && (containsAny(lower, "anyone on", "server dead", "whats up", "what's up")
+                          || containsWord(lower, "hello", "hey", "hi", "yo", "sup", "wsg", "heyy"))) {
+                      return pickNonRepeating(List.of("yo", "sup", "wsg", "hey", "im on", "chillin"));
+                  }
+                  if (containsAny(lower, "how do i", "how to", "what command") || containsWord(lower, "commands")) {
+                      if (containsWord(lower, "sell", "money", "cash")) {
+                          return pickNonRepeating(List.of("use /sell or put stuff on /ah", "try /sell to dump loot"));
+                      }
+                      if (containsWord(lower, "home", "tp", "wild", "rtp")) {
+                          return pickNonRepeating(List.of("do /rtp then /sethome", "use /rtp to go wild"));
+                      }
+                      if (containsWord(lower, "sin", "sins", "afk")) {
+                          return pickNonRepeating(List.of("u get sins from /afk", "check /sinshop or /daily"));
+                      }
+                      return pickNonRepeating(List.of("type /commands it shows everything", "check the boards at spawn"));
+                  }
+                  if (containsAny(lower, "who has", "need iron", "need diamond", "check ah", "/ah")
+                          || containsWord(lower, "selling", "buy", "buying", "trade")) {
+                      return pickNonRepeating(List.of("check /ah", "i threw some stuff on ah earlier", "try making a /order", "im saving mine rn"));
+                  }
+                  if (containsAny(lower, "fight me") || containsWord(lower, "duel", "1v1", "pvp")) {
+                      return pickNonRepeating(List.of("im not geared yet lol", "maybe later", "try /rtpq", "still in starter gear"));
+                  }
+                  if (containsAny(lower, "lets go") || containsWord(lower, "gg", "nice", "clutch")) {
+                      return pickNonRepeating(List.of("gg", "W", "nice"));
+                  }
+                  if (containsWord(lower, "ty", "thanks", "thx", "tysm")) {
+                      return pickNonRepeating(List.of("np", "yw", "all good"));
+                  }
+                  if (containsWord(lower, "lag", "lagging", "laggy")) {
+                      return pickNonRepeating(List.of("feels fine for me", "my ping is chill", "probably ur wifi lol"));
+                  }
+                  return null;
+              }
+
+              private SurvivalBot findMentionedBot(String lowerMsg) {
+                  for (SurvivalBot bot : plugin.getActiveBots()) {
+                      if (bot.isDeadOrRespawning()) continue;
+                      String bName = bot.getName().toLowerCase(Locale.ROOT);
+                      if (lowerMsg.contains(bName)) return bot;
+                      if (bName.length() >= 5 && lowerMsg.contains(bName.substring(0, 5))) return bot;
+                  }
+                  return null;
+              }
+
+              private SurvivalBot pickTalkativeBot(boolean includeQuiet) {
+                  long now = System.currentTimeMillis();
+                  List<SurvivalBot> candidates = new ArrayList<>();
+                  for (SurvivalBot bot : plugin.getActiveBots()) {
+                      if (bot.isDeadOrRespawning()) continue;
+                      Personality p = personalities.getOrDefault(bot.getUniqueId(), Personality.CHILL);
+                      if (!includeQuiet && p == Personality.QUIET && random.nextInt(10) > 0) continue;
+                      long lastSpoke = botCooldowns.getOrDefault(bot.getUniqueId(), 0L);
+                      if (now - lastSpoke < 30_000L) continue;
+                      candidates.add(bot);
+                  }
+                  if (candidates.isEmpty()) return null;
+                  return candidates.get(random.nextInt(candidates.size()));
+              }
+
+              private long calcTypingDelayTicks(String text) {
+                  // Realistic human reading + typing delay: 2.2s to 6.5s
+                  int baseTicks = 44 + text.length() * 2 + random.nextInt(45);
+                  return Math.min(130L, baseTicks);
+              }
+
+              private void scheduleHumanChat(SurvivalBot bot, String message, long delayTicks) {
+                  botCooldowns.put(bot.getUniqueId(), System.currentTimeMillis());
+                  rememberMessage(message);
+                  Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                      if (!bot.isDeadOrRespawning() && hasRealPlayerOnline()) {
+                          bot.sendChat(message);
+                      }
+                  }, delayTicks);
+              }
+
+              private String pickNonRepeating(List<String> pool) {
+                  List<String> fresh = new ArrayList<>();
+                  for (String s : pool) {
+                      if (!recentMessages.contains(s)) fresh.add(s);
+                  }
+                  List<String> use = fresh.isEmpty() ? pool : fresh;
+                  if (use.isEmpty()) return null;
+                  return use.get(random.nextInt(use.size()));
+              }
+
+              private void rememberMessage(String msg) {
+                  recentMessages.addLast(msg);
+                  while (recentMessages.size() > 25) {
+                      recentMessages.removeFirst();
+                  }
+              }
+
+              private boolean containsAny(String text, String... terms) {
+                  for (String t : terms) {
+                      if (text.contains(t)) return true;
+                  }
+                  return false;
+              }
+
+              private boolean containsWord(String text, String... words) {
+                  String[] tokens = text.split("[^a-z0-9/]+");
+                  for (String token : tokens) {
+                      for (String w : words) {
+                          if (token.equals(w)) return true;
+                      }
+                  }
+                  return false;
+              }
+
+              private boolean hasRealPlayerOnline() {
+                  for (Player p : Bukkit.getOnlinePlayers()) {
+                      if (!plugin.isBot(p.getUniqueId())) return true;
+                  }
+                  return false;
               }
           }
           EOF

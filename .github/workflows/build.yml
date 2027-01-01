@@ -26,6 +26,7 @@ jobs:
           mkdir -p src/main/java/net/strudsmp/bots/ai
           mkdir -p src/main/java/net/strudsmp/bots/commands
           mkdir -p src/main/java/net/strudsmp/bots/chat
+          mkdir -p src/main/java/net/strudsmp/bots/skins
 
           cat << 'EOF' > settings.gradle.kts
           rootProject.name = "StrudBots"
@@ -38,7 +39,7 @@ jobs:
           }
 
           group = "net.strudsmp"
-          version = "1.1.0"
+          version = "1.2.0"
 
           java {
               toolchain.languageVersion.set(JavaLanguageVersion.of(25))
@@ -60,10 +61,10 @@ jobs:
 
           cat << 'EOF' > src/main/resources/plugin.yml
           name: StrudBots
-          version: 1.1.0
+          version: 1.2.0
           main: net.strudsmp.bots.StrudBotsPlugin
           api-version: '26.2'
-          description: Lag-safe autonomous Paper 26.2 survival, economy & interactive chat bots for StrudSMP (OP-only).
+          description: Lag-safe autonomous Paper 26.2 survival, economy, unique-skin & smart chat bots for StrudSMP (OP-only).
 
           commands:
             strudbot:
@@ -93,21 +94,77 @@ jobs:
             bot-view-distance: 2 # Keeps RAM & chunk load ~95% lower per bot
             bot-simulation-distance: 2
             min-tps-threshold: 18.5 # Auto-throttles bot AI if TPS dips below this
-            brains-per-tick: 4 # Round-robin AI cap per tick to eliminate lag spikes
-            block-scans-per-tick: 2 # Global cap on block searches per tick
+            brains-per-tick: 6 # Scales automatically when TPS is healthy
+            block-scans-per-tick: 5 # Global cap on loaded-chunk block scans per tick
             block-scan-radius: 12 # Compact loaded-chunks-only scan radius
             spawn-stagger-ticks: 8 # Spacing between bots during /strudbot spawnall
-            rtp-global-cooldown-ticks: 30 # Prevents /rtp chunk-gen spikes
+            rtp-global-cooldown-ticks: 25 # Prevents /rtp chunk-gen lag spikes
+
+          skins:
+            enabled: true
+            prefetch-on-startup: true
+            # Real Minecraft usernames fetched async & cached to skins-cache.yml for unique non-plain skins
+            source-usernames:
+              - Technoblade
+              - Philza
+              - Sapnap
+              - GeorgeNotFound
+              - Punz
+              - Purpled
+              - Hannahxxrose
+              - Ranboo
+              - Tubbo
+              - WilburSoot
+              - Grian
+              - MumboJumbo
+              - GoodTimesWithScar
+              - GeminiTay
+              - PearlescentMoon
+              - SmallishBeans
+              - LDShadowLady
+              - Fruitberries
+              - Illumina
+              - PeteZahHutt
+              - Quig
+              - TapL
+              - ClownPierce
+              - Rekrap2
+              - ParrotX2
+              - Wemmbu
+              - FlameFrags
+              - ManePear
+              - SpokeIsHere
+              - JumperWho
+              - Boosfer
+              - Kier
+              - Dev
+              - BastiGHG
+              - PrestonPlayz
+              - DanTDM
+              - CaptainSparklez
+              - Etho
+              - Docm77
+              - Xisuma
+              - ImpulseSV
+              - TangoTek
+              - BdoubleO100
+              - Keralis
+              - Zedaph
+              - FalseSymmetry
+              - ZombieCleo
+              - Shubble
+              - Seapeekay
+              - BadBoyHalo
 
           economy:
             sell-command: "sell"
-            ah-global-cooldown-seconds: 90
+            ah-global-cooldown-seconds: 75
             ah-markup-min: 1.18 # Minimum 18% above market price
             ah-markup-max: 1.65 # Maximum 65% above market price
             gui-slots:
               rtp-overworld: 11
               sell-confirm: 49
-            # Base unit market prices (bots list stacks on /ah above these values)
+            # Base unit market prices (bots list stacks on /ah above these values & quote them in chat)
             market-prices:
               COBBLESTONE: 6
               STONE: 10
@@ -134,31 +191,32 @@ jobs:
 
           chat:
             enabled: true
-            ambient-min-seconds: 55
-            ambient-max-seconds: 135
-            reply-global-cooldown-seconds: 10
-            reply-chance: 0.45
-            mention-reply-chance: 0.85
-            join-greet-chance: 0.25
-            death-react-chance: 0.30
-            bot-death-react-chance: 0.25
+            ambient-min-seconds: 22
+            ambient-max-seconds: 50
+            conversation-chance: 0.40 # Chance an ambient message sparks a 2-3 line bot-to-bot exchange
+            reply-global-cooldown-seconds: 5
+            reply-chance: 0.65
+            mention-reply-chance: 0.92
+            join-greet-chance: 0.35
+            death-react-chance: 0.35
+            bot-death-react-chance: 0.30
             ambient-messages:
-              - "anyone else mining rn"
-              - "just found a huge cave"
-              - "check /ah threw some stuff up"
-              - "bro caves are stacked today"
-              - "whats iron going for rn"
-              - "building a starter base finally"
-              - "might go afk at spawn for sins soon"
-              - "anyone selling diamond pick?"
-              - "almost got jumped by a creeper lol"
-              - "forgot to set my home earlier rip"
-              - "need more wood for this build"
-              - "this seed actually has nice terrain"
-              - "grinding /sell rn"
-              - "who got the richest baltop"
-              - "anyone tryna trade later"
-              - "inventory already full again"
+              - "anyone else mining rn or just me"
+              - "just found a massive cave system off rtp"
+              - "threw a few things on /ah if anyone needs mats"
+              - "bro caves are actually stacked today"
+              - "whats diamond going for on ah rn"
+              - "finally getting my starter base up"
+              - "might hit /afk at spawn for sins in a bit"
+              - "anyone got an extra fortune pick on ah?"
+              - "bro a creeper almost ended my whole run lol"
+              - "almost forgot to /sethome before going deeper"
+              - "need way more logs for this house build"
+              - "this terrain off rtp is actually clean"
+              - "grinding /sell till i can afford better gear"
+              - "who even is #1 on /baltop rn"
+              - "my inventory fills up way too fast in caves"
+              - "gonna check /daily real quick before mining more"
 
           bot-names:
             - KairoMC
@@ -185,13 +243,16 @@ jobs:
           import net.strudsmp.bots.bot.SurvivalBot;
           import net.strudsmp.bots.chat.BotChatEngine;
           import net.strudsmp.bots.commands.BotCommandController;
+          import net.strudsmp.bots.skins.BotSkinManager;
           import org.bukkit.Bukkit;
+          import org.bukkit.Location;
           import org.bukkit.command.*;
           import org.bukkit.entity.Player;
           import org.bukkit.event.EventHandler;
           import org.bukkit.event.EventPriority;
           import org.bukkit.event.Listener;
           import org.bukkit.event.entity.PlayerDeathEvent;
+          import org.bukkit.event.player.PlayerCommandPreprocessEvent;
           import org.bukkit.event.player.PlayerJoinEvent;
           import org.bukkit.plugin.java.JavaPlugin;
           import org.bukkit.util.StringUtil;
@@ -209,6 +270,7 @@ jobs:
 
               private BotCommandController commandController;
               private BotChatEngine chatEngine;
+              private BotSkinManager skinManager;
 
               private int tickTaskId = -1;
               private int tickCounter = 0;
@@ -221,6 +283,8 @@ jobs:
                   saveDefaultConfig();
                   this.commandController = new BotCommandController(this);
                   this.chatEngine = new BotChatEngine(this);
+                  this.skinManager = new BotSkinManager(this);
+                  this.skinManager.init();
 
                   Bukkit.getPluginManager().registerEvents(this, this);
 
@@ -230,10 +294,10 @@ jobs:
                       cmd.setTabCompleter(this);
                   }
 
-                  // Runs every 2 ticks: smooth movement + round-robin AI + TPS protection
+                  // Runs every 2 ticks: smooth movement + dynamic round-robin AI + TPS protection
                   this.tickTaskId = Bukkit.getScheduler().scheduleSyncRepeatingTask(this, this::serverTick, 20L, 2L);
 
-                  getLogger().info("StrudBots v1.1.0 enabled (OP-only, lag-safe mode).");
+                  getLogger().info("StrudBots v1.2.0 enabled (OP-only, lag-safe, unique skins & smart chat).");
               }
 
               private void serverTick() {
@@ -250,15 +314,19 @@ jobs:
                   int total = brainList.size();
                   if (total == 0) return;
 
-                  // Smooth movement micro-steps for bots with active walk targets (cheap math, no scanning)
+                  // Smooth movement micro-steps for every bot with an active walk target
                   if (!lowTps) {
                       for (BotBrain brain : brainList) {
                           brain.tickMovementStep();
                       }
                   }
 
-                  // Round-robin full AI decisions so bots never spike a single server tick
-                  int maxBrainsThisTick = Math.max(1, getConfig().getInt("performance.brains-per-tick", 4));
+                  // Dynamically scale AI throughput when TPS is healthy so bots stay lively even at 25+ count
+                  int configuredBrains = Math.max(1, getConfig().getInt("performance.brains-per-tick", 6));
+                  int maxBrainsThisTick = (currentTps >= 19.0)
+                      ? Math.max(configuredBrains, (total + 3) / 4)
+                      : configuredBrains;
+
                   if (lowTps) {
                       maxBrainsThisTick = 1;
                       if (tickCounter % 4 != 0) return;
@@ -291,37 +359,53 @@ jobs:
                       }
                   }
 
-                  // Periodic ambient chat check (every ~2s)
+                  // Periodic ambient chat / bot-to-bot conversation check (every ~2s)
                   if (tickCounter % 20 == 0) {
                       chatEngine.tickAmbient();
                   }
               }
 
               public boolean tryConsumeBlockScanBudget() {
-                  int limit = Math.max(1, getConfig().getInt("performance.block-scans-per-tick", 2));
+                  int limit = Math.max(2, getConfig().getInt("performance.block-scans-per-tick", 5));
                   if (scansThisTick >= limit) return false;
                   scansThisTick++;
                   return true;
               }
 
+              /** Fixes server-list double-counting: always matches exact deduplicated online count (real + bots). */
               @EventHandler(priority = EventPriority.HIGH)
               public void onServerListPing(PaperServerListPingEvent event) {
-                  if (!getConfig().getBoolean("settings.show-in-server-list", true) || bots.isEmpty()) return;
-
-                  Set<UUID> existingIds = new HashSet<>();
-                  for (PaperServerListPingEvent.ListedPlayerInfo info : event.getListedPlayers()) {
-                      existingIds.add(info.id());
-                  }
-
-                  int missingBots = 0;
-                  for (SurvivalBot bot : bots.values()) {
-                      if (existingIds.add(bot.getUniqueId())) {
-                          event.getListedPlayers().add(new PaperServerListPingEvent.ListedPlayerInfo(bot.getName(), bot.getUniqueId()));
-                          missingBots++;
+                  if (!getConfig().getBoolean("settings.show-in-server-list", true)) {
+                      int realCount = 0;
+                      for (Player p : Bukkit.getOnlinePlayers()) {
+                          if (!isBot(p.getUniqueId())) realCount++;
                       }
+                      event.setNumPlayers(realCount);
+                      event.getListedPlayers().removeIf(info -> isBot(info.id()));
+                      return;
                   }
-                  if (missingBots > 0) {
-                      event.setNumPlayers(event.getNumPlayers() + missingBots);
+
+                  Set<UUID> uniqueOnline = new HashSet<>();
+                  for (Player p : Bukkit.getOnlinePlayers()) {
+                      uniqueOnline.add(p.getUniqueId());
+                  }
+                  for (SurvivalBot bot : bots.values()) {
+                      uniqueOnline.add(bot.getUniqueId());
+                  }
+
+                  // Always set exact count (never += missing hover entries)
+                  event.setNumPlayers(uniqueOnline.size());
+
+                  // Keep hover list cleanly capped at vanilla 12 sample players
+                  Set<UUID> listedIds = new HashSet<>();
+                  for (PaperServerListPingEvent.ListedPlayerInfo info : event.getListedPlayers()) {
+                      listedIds.add(info.id());
+                  }
+                  for (SurvivalBot bot : bots.values()) {
+                      if (event.getListedPlayers().size() >= 12) break;
+                      if (listedIds.add(bot.getUniqueId())) {
+                          event.getListedPlayers().add(new PaperServerListPingEvent.ListedPlayerInfo(bot.getName(), bot.getUniqueId()));
+                      }
                   }
               }
 
@@ -373,6 +457,25 @@ jobs:
                   Bukkit.getScheduler().runTask(this, () -> chatEngine.onRealPlayerChat(speaker, plain));
               }
 
+              /** If a real player sends /tpa, /tpahere, or /trade to a bot, have the bot politely decline in chat. */
+              @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+              public void onPlayerCommandPreprocess(PlayerCommandPreprocessEvent event) {
+                  Player sender = event.getPlayer();
+                  if (isBot(sender.getUniqueId())) return;
+                  String msg = event.getMessage().trim();
+                  if (!msg.startsWith("/")) return;
+                  String[] parts = msg.substring(1).split("\\s+");
+                  if (parts.length < 2) return;
+
+                  String root = parts[0].toLowerCase(Locale.ROOT);
+                  if (root.equals("tpa") || root.equals("tpahere") || root.equals("tpask") || root.equals("trade")) {
+                      SurvivalBot target = bots.get(parts[1].toLowerCase(Locale.ROOT));
+                      if (target != null && !target.isDeadOrRespawning()) {
+                          chatEngine.onPlayerTpOrTradeRequest(sender, target, root);
+                      }
+                  }
+              }
+
               public boolean isBot(UUID uuid) {
                   return botsByUuid.containsKey(uuid);
               }
@@ -397,24 +500,44 @@ jobs:
                   return chatEngine;
               }
 
+              public BotSkinManager getSkinManager() {
+                  return skinManager;
+              }
+
               public Collection<SurvivalBot> getActiveBots() {
                   return bots.values();
               }
 
-              public boolean spawnBot(String name, Player spawner) {
-                  if (name == null || name.isBlank()) return false;
+              public void spawnBotAsync(String name, Location spawnLoc, @Nullable CommandSender notify) {
+                  if (name == null || name.isBlank()) return;
                   int maxBots = getConfig().getInt("settings.max-bots", -1);
-                  if (maxBots > 0 && bots.size() >= maxBots) return false;
-                  if (bots.containsKey(name.toLowerCase())) return false;
+                  if (maxBots > 0 && bots.size() >= maxBots) {
+                      if (notify != null) notify.sendMessage("§cMax bots limit reached.");
+                      return;
+                  }
+                  if (bots.containsKey(name.toLowerCase())) {
+                      if (notify != null) notify.sendMessage("§cBot name §f" + name + " §cis already active.");
+                      return;
+                  }
 
-                  SurvivalBot bot = SurvivalBot.spawn(this, name, spawner.getLocation());
-                  BotBrain brain = new BotBrain(this, bot, spawner.getLocation());
+                  skinManager.acquireUniqueSkinAsync(name, skin -> {
+                      if (bots.containsKey(name.toLowerCase())) return;
+                      int currentMax = getConfig().getInt("settings.max-bots", -1);
+                      if (currentMax > 0 && bots.size() >= currentMax) return;
 
-                  bots.put(name.toLowerCase(), bot);
-                  botsByUuid.put(bot.getUniqueId(), bot);
-                  brains.put(name.toLowerCase(), brain);
-                  chatEngine.assignPersonality(bot);
-                  return true;
+                      SurvivalBot bot = SurvivalBot.spawn(this, name, spawnLoc, skin);
+                      BotBrain brain = new BotBrain(this, bot, spawnLoc);
+
+                      bots.put(name.toLowerCase(), bot);
+                      botsByUuid.put(bot.getUniqueId(), bot);
+                      brains.put(name.toLowerCase(), brain);
+                      chatEngine.assignPersonality(bot);
+
+                      if (notify != null) {
+                          String skinLabel = (skin != null) ? " §7(skin: " + skin.sourceName() + ")" : "";
+                          notify.sendMessage("§aSpawned survival bot §f" + name + "§a" + skinLabel + ".");
+                      }
+                  });
               }
 
               public void updateBotUuidMapping(UUID oldUuid, SurvivalBot bot) {
@@ -427,6 +550,7 @@ jobs:
                   brains.remove(name.toLowerCase());
                   if (bot == null) return false;
                   botsByUuid.remove(bot.getUniqueId());
+                  skinManager.releaseSkin(bot.getName());
                   chatEngine.removeBot(bot);
                   bot.despawn();
                   return true;
@@ -439,6 +563,7 @@ jobs:
                   bots.clear();
                   botsByUuid.clear();
                   brains.clear();
+                  skinManager.releaseAllSkins();
                   chatEngine.clearAll();
               }
 
@@ -448,16 +573,17 @@ jobs:
 
               private void sendHelp(CommandSender sender) {
                   sender.sendMessage("§8§m----------------------------------------");
-                  sender.sendMessage("§d§lStrudBots §7(OP-Only Commands)");
-                  sender.sendMessage("§f/strudbot spawn [name] §7- Spawn 1 survival bot");
+                  sender.sendMessage("§d§lStrudBots v1.2 §7(OP-Only Commands)");
+                  sender.sendMessage("§f/strudbot spawn [name] §7- Spawn 1 bot with unique skin");
                   sender.sendMessage("§f/strudbot spawnall <count> §7- Stagger-spawn multiple bots");
                   sender.sendMessage("§f/strudbot setmax <amount> §7- Set max bots (-1 = unlimited)");
+                  sender.sendMessage("§f/strudbot skin <bot> <mcName> §7- Apply any player's skin");
                   sender.sendMessage("§f/strudbot remove <name> §7- Despawn 1 bot");
                   sender.sendMessage("§f/strudbot removeall §7- Despawn all bots");
                   sender.sendMessage("§f/strudbot list §7- List active bots & states");
                   sender.sendMessage("§f/strudbot cmd <name> <command> §7- Force bot command");
                   sender.sendMessage("§f/strudbot chat <name> <msg> §7- Make bot say a message");
-                  sender.sendMessage("§f/strudbot tps §7- Check TPS & bot load");
+                  sender.sendMessage("§f/strudbot tps §7- Check TPS, bots & cached skins");
                   sender.sendMessage("§f/strudbot reload §7- Reload config.yml");
                   sender.sendMessage("§8§m----------------------------------------");
               }
@@ -481,12 +607,8 @@ jobs:
                               sender.sendMessage("§cRun this in-game so the bot spawns at your location.");
                               return true;
                           }
-                          String name = (args.length >= 2) ? args[1] : pickUnusedName();
-                          if (spawnBot(name, player)) {
-                              sender.sendMessage("§aSpawned survival bot §f" + name + "§a.");
-                          } else {
-                              sender.sendMessage("§cCould not spawn §f" + name + " §c(max bots reached or name in use).");
-                          }
+                          String name = (args.length >= 2) ? args[1] : pickUnusedName(Collections.emptySet());
+                          spawnBotAsync(name, player.getLocation().clone(), sender);
                       }
                       case "spawnall" -> {
                           if (!(sender instanceof Player player)) {
@@ -505,19 +627,46 @@ jobs:
                               sender.sendMessage("§cMax bot limit reached. Use /strudbot setmax -1 for unlimited.");
                               return true;
                           }
-                          long stagger = Math.max(2L, getConfig().getLong("performance.spawn-stagger-ticks", 8L));
-                          sender.sendMessage("§aSpawning §f" + count + " §asurvival bots (staggered to prevent lag)...");
+
+                          Location origin = player.getLocation().clone();
+                          long stagger = Math.max(4L, getConfig().getLong("performance.spawn-stagger-ticks", 8L));
+                          Set<String> reserved = new HashSet<>();
+                          List<String> planned = new ArrayList<>();
                           for (int i = 0; i < count; i++) {
-                              final int idx = i;
+                              String n = pickUnusedName(reserved);
+                              reserved.add(n.toLowerCase());
+                              planned.add(n);
+                          }
+
+                          sender.sendMessage("§aSpawning §f" + count + " §asurvival bots with unique skins (staggered)...");
+                          for (int i = 0; i < planned.size(); i++) {
+                              final String botName = planned.get(i);
+                              final boolean isLast = (i == planned.size() - 1);
                               Bukkit.getScheduler().runTaskLater(this, () -> {
-                                  if (!player.isOnline()) return;
-                                  String name = pickUnusedName();
-                                  spawnBot(name, player);
-                                  if (idx == count - 1) {
-                                      player.sendMessage("§aFinished spawning bots! Active total: §f" + bots.size());
-                                  }
+                                  spawnBotAsync(botName, origin, isLast ? player : null);
                               }, i * stagger);
                           }
+                      }
+                      case "skin" -> {
+                          if (args.length < 3) {
+                              sender.sendMessage("§cUsage: /strudbot skin <botName> <minecraftUsername>");
+                              return true;
+                          }
+                          SurvivalBot bot = bots.get(args[1].toLowerCase());
+                          if (bot == null) {
+                              sender.sendMessage("§cBot not found.");
+                              return true;
+                          }
+                          String sourcePlayer = args[2];
+                          sender.sendMessage("§7Fetching skin for §f" + sourcePlayer + "§7...");
+                          skinManager.fetchSpecificSkinAsync(sourcePlayer, skin -> {
+                              if (skin == null) {
+                                  sender.sendMessage("§cCould not fetch Mojang skin for §f" + sourcePlayer + "§c.");
+                                  return;
+                              }
+                              bot.applyNewSkin(skin);
+                              sender.sendMessage("§aUpdated §f" + bot.getName() + "§a's skin to §f" + skin.sourceName() + "§a.");
+                          });
                       }
                       case "setmax" -> {
                           if (args.length < 2) {
@@ -593,8 +742,8 @@ jobs:
                       }
                       case "tps" -> {
                           double[] tps = Bukkit.getTPS();
-                          sender.sendMessage(String.format("§dStrudBots §7» §fTPS: §a%.2f §7| §fActive Bots: §a%d §7| §fViewDist: §a%d",
-                              Math.min(20.0, tps[0]), bots.size(), getConfig().getInt("performance.bot-view-distance", 2)));
+                          sender.sendMessage(String.format("§dStrudBots §7» §fTPS: §a%.2f §7| §fBots: §a%d §7| §fCached Skins: §a%d §7| §fViewDist: §a%d",
+                              Math.min(20.0, tps[0]), bots.size(), skinManager.getCachedSkinCount(), getConfig().getInt("performance.bot-view-distance", 2)));
                       }
                       case "reload" -> {
                           reloadConfig();
@@ -611,7 +760,7 @@ jobs:
                   if (!isAuthorizedOp(sender)) return Collections.emptyList();
 
                   if (args.length == 1) {
-                      List<String> subs = List.of("spawn", "spawnall", "setmax", "remove", "removeall", "list", "cmd", "chat", "tps", "reload", "help");
+                      List<String> subs = List.of("spawn", "spawnall", "setmax", "skin", "remove", "removeall", "list", "cmd", "chat", "tps", "reload", "help");
                       return StringUtil.copyPartialMatches(args[0], subs, new ArrayList<>());
                   }
 
@@ -627,7 +776,7 @@ jobs:
                           }
                           case "spawnall" -> StringUtil.copyPartialMatches(args[1], List.of("1", "3", "5", "10", "15", "25"), new ArrayList<>());
                           case "setmax" -> StringUtil.copyPartialMatches(args[1], List.of("-1", "10", "25", "50", "100"), new ArrayList<>());
-                          case "remove", "cmd", "chat" -> {
+                          case "remove", "cmd", "chat", "skin" -> {
                               List<String> active = new ArrayList<>();
                               for (SurvivalBot b : bots.values()) active.add(b.getName());
                               yield StringUtil.copyPartialMatches(args[1], active, new ArrayList<>());
@@ -641,6 +790,10 @@ jobs:
                       return StringUtil.copyPartialMatches(args[2], suggestions, new ArrayList<>());
                   }
 
+                  if (args.length == 3 && sub.equals("skin")) {
+                      return StringUtil.copyPartialMatches(args[2], getConfig().getStringList("skins.source-usernames"), new ArrayList<>());
+                  }
+
                   if (args.length == 4 && sub.equals("cmd") && args[2].equalsIgnoreCase("ah")) {
                       return StringUtil.copyPartialMatches(args[3], List.of("add"), new ArrayList<>());
                   }
@@ -648,21 +801,233 @@ jobs:
                   return Collections.emptyList();
               }
 
-              private String pickUnusedName() {
+              private String pickUnusedName(Set<String> reserved) {
                   List<String> names = getConfig().getStringList("bot-names");
                   for (String name : names) {
-                      if (!bots.containsKey(name.toLowerCase())) return name;
+                      String low = name.toLowerCase();
+                      if (!bots.containsKey(low) && !reserved.contains(low)) return name;
                   }
-                  String[] prefixes = {"Kairo", "Vex", "Nyx", "Drax", "Zylo", "Mochi", "Riven", "Taro", "Soren", "Lyra", "Jaxon", "Fenris", "Kova", "Ash", "Nova", "Aero", "Bram", "Cade", "Ezra", "Kael"};
+                  String[] prefixes = {"Kairo", "Vex", "Nyx", "Drax", "Zylo", "Mochi", "Riven", "Taro", "Soren", "Lyra", "Jaxon", "Fenris", "Kova", "Ash", "Nova", "Aero", "Bram", "Cade", "Ezra", "Kael", "Juno", "Milo", "Zane", "Luka"};
                   String[] suffixes = {"MC", "PvP", "SMP", "GG", "_", "Craft", "YT", "XD", "Playz", "Builds", "26", "99", "07", "X"};
                   for (int attempt = 0; attempt < 500; attempt++) {
                       String candidate = prefixes[nameRandom.nextInt(prefixes.length)]
                           + suffixes[nameRandom.nextInt(suffixes.length)]
                           + nameRandom.nextInt(999);
                       if (candidate.length() > 16) candidate = candidate.substring(0, 16);
-                      if (!bots.containsKey(candidate.toLowerCase())) return candidate;
+                      String low = candidate.toLowerCase();
+                      if (!bots.containsKey(low) && !reserved.contains(low)) return candidate;
                   }
                   return "Player_" + (10000 + nameRandom.nextInt(89999));
+              }
+          }
+          EOF
+
+          cat << 'EOF' > src/main/java/net/strudsmp/bots/skins/BotSkinManager.java
+          package net.strudsmp.bots.skins;
+
+          import com.destroystokyo.paper.profile.PlayerProfile;
+          import com.destroystokyo.paper.profile.ProfileProperty;
+          import net.strudsmp.bots.StrudBotsPlugin;
+          import org.bukkit.Bukkit;
+          import org.bukkit.configuration.ConfigurationSection;
+          import org.bukkit.configuration.file.YamlConfiguration;
+          import org.jetbrains.annotations.Nullable;
+
+          import java.io.File;
+          import java.io.IOException;
+          import java.util.*;
+          import java.util.concurrent.ConcurrentHashMap;
+          import java.util.function.Consumer;
+
+          public class BotSkinManager {
+
+              public record SkinData(String sourceName, String value, String signature) {}
+
+              private final StrudBotsPlugin plugin;
+              private final File cacheFile;
+              private final Map<String, SkinData> cachedSkins = new ConcurrentHashMap<>();
+              private final Map<String, String> botAssignedSkinKey = new ConcurrentHashMap<>();
+              private final Random random = new Random();
+              private int sourceCursor = 0;
+
+              public BotSkinManager(StrudBotsPlugin plugin) {
+                  this.plugin = plugin;
+                  this.cacheFile = new File(plugin.getDataFolder(), "skins-cache.yml");
+              }
+
+              public void init() {
+                  loadCacheFromDisk();
+                  if (plugin.getConfig().getBoolean("skins.enabled", true)
+                          && plugin.getConfig().getBoolean("skins.prefetch-on-startup", true)) {
+                      startBackgroundPrefetch();
+                  }
+              }
+
+              public int getCachedSkinCount() {
+                  return cachedSkins.size();
+              }
+
+              private void loadCacheFromDisk() {
+                  if (!cacheFile.exists()) return;
+                  YamlConfiguration yaml = YamlConfiguration.loadConfiguration(cacheFile);
+                  ConfigurationSection sec = yaml.getConfigurationSection("skins");
+                  if (sec == null) return;
+
+                  for (String key : sec.getKeys(false)) {
+                      String val = sec.getString(key + ".value");
+                      String sig = sec.getString(key + ".signature");
+                      String name = sec.getString(key + ".name", key);
+                      if (val != null && sig != null && !val.isBlank() && !sig.isBlank()) {
+                          cachedSkins.put(key.toLowerCase(Locale.ROOT), new SkinData(name, val, sig));
+                      }
+                  }
+                  plugin.getLogger().info("Loaded " + cachedSkins.size() + " cached unique bot skins.");
+              }
+
+              private synchronized void saveSkinToDisk(SkinData skin) {
+                  try {
+                      if (!plugin.getDataFolder().exists()) plugin.getDataFolder().mkdirs();
+                      YamlConfiguration yaml = cacheFile.exists()
+                          ? YamlConfiguration.loadConfiguration(cacheFile)
+                          : new YamlConfiguration();
+                      String key = skin.sourceName().toLowerCase(Locale.ROOT);
+                      yaml.set("skins." + key + ".name", skin.sourceName());
+                      yaml.set("skins." + key + ".value", skin.value());
+                      yaml.set("skins." + key + ".signature", skin.signature());
+                      yaml.save(cacheFile);
+                  } catch (IOException ignored) {}
+              }
+
+              private void startBackgroundPrefetch() {
+                  List<String> sources = new ArrayList<>(plugin.getConfig().getStringList("skins.source-usernames"));
+                  Collections.shuffle(sources, random);
+
+                  Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                      for (String username : sources) {
+                          if (!plugin.isEnabled()) return;
+                          String key = username.toLowerCase(Locale.ROOT);
+                          if (cachedSkins.containsKey(key)) continue;
+
+                          SkinData fetched = fetchFromMojangBlocking(username);
+                          if (fetched != null) {
+                              cachedSkins.put(key, fetched);
+                              saveSkinToDisk(fetched);
+                          }
+                          try {
+                              Thread.sleep(1100L);
+                          } catch (InterruptedException e) {
+                              return;
+                          }
+                      }
+                  });
+              }
+
+              /** Acquires a unique unused Mojang-signed skin asynchronously, then invokes callback on main thread. */
+              public void acquireUniqueSkinAsync(String botName, Consumer<@Nullable SkinData> onMainThread) {
+                  if (!plugin.getConfig().getBoolean("skins.enabled", true)) {
+                      onMainThread.accept(null);
+                      return;
+                  }
+
+                  // 1. Check for an unused skin already in cache (instant, 0ms!)
+                  SkinData unused = pickUnusedCachedSkin(botName);
+                  if (unused != null) {
+                      onMainThread.accept(unused);
+                      return;
+                  }
+
+                  // 2. Otherwise fetch a fresh source username async on worker thread
+                  String nextSource = pickUnfetchedSourceUsername();
+                  if (nextSource != null) {
+                      Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                          SkinData fetched = fetchFromMojangBlocking(nextSource);
+                          if (fetched != null) {
+                              String key = fetched.sourceName().toLowerCase(Locale.ROOT);
+                              cachedSkins.put(key, fetched);
+                              saveSkinToDisk(fetched);
+                              botAssignedSkinKey.put(botName.toLowerCase(Locale.ROOT), key);
+                              Bukkit.getScheduler().runTask(plugin, () -> onMainThread.accept(fetched));
+                          } else {
+                              SkinData fallback = pickAnyCachedSkin(botName);
+                              Bukkit.getScheduler().runTask(plugin, () -> onMainThread.accept(fallback));
+                          }
+                      });
+                  } else {
+                      SkinData fallback = pickAnyCachedSkin(botName);
+                      onMainThread.accept(fallback);
+                  }
+              }
+
+              public void fetchSpecificSkinAsync(String mcUsername, Consumer<@Nullable SkinData> onMainThread) {
+                  String key = mcUsername.toLowerCase(Locale.ROOT);
+                  SkinData cached = cachedSkins.get(key);
+                  if (cached != null) {
+                      onMainThread.accept(cached);
+                      return;
+                  }
+                  Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                      SkinData fetched = fetchFromMojangBlocking(mcUsername);
+                      if (fetched != null) {
+                          cachedSkins.put(key, fetched);
+                          saveSkinToDisk(fetched);
+                      }
+                      Bukkit.getScheduler().runTask(plugin, () -> onMainThread.accept(fetched));
+                  });
+              }
+
+              public void releaseSkin(String botName) {
+                  botAssignedSkinKey.remove(botName.toLowerCase(Locale.ROOT));
+              }
+
+              public void releaseAllSkins() {
+                  botAssignedSkinKey.clear();
+              }
+
+              private SkinData pickUnusedCachedSkin(String botName) {
+                  if (cachedSkins.isEmpty()) return null;
+                  Set<String> inUse = new HashSet<>(botAssignedSkinKey.values());
+                  List<String> available = new ArrayList<>();
+                  for (String key : cachedSkins.keySet()) {
+                      if (!inUse.contains(key)) available.add(key);
+                  }
+                  if (available.isEmpty()) return null;
+                  String chosenKey = available.get(random.nextInt(available.size()));
+                  botAssignedSkinKey.put(botName.toLowerCase(Locale.ROOT), chosenKey);
+                  return cachedSkins.get(chosenKey);
+              }
+
+              private SkinData pickAnyCachedSkin(String botName) {
+                  if (cachedSkins.isEmpty()) return null;
+                  List<String> keys = new ArrayList<>(cachedSkins.keySet());
+                  String chosenKey = keys.get(random.nextInt(keys.size()));
+                  botAssignedSkinKey.put(botName.toLowerCase(Locale.ROOT), chosenKey);
+                  return cachedSkins.get(chosenKey);
+              }
+
+              private synchronized @Nullable String pickUnfetchedSourceUsername() {
+                  List<String> sources = plugin.getConfig().getStringList("skins.source-usernames");
+                  if (sources.isEmpty()) return null;
+                  for (int i = 0; i < sources.size(); i++) {
+                      String candidate = sources.get((sourceCursor++) % sources.size());
+                      if (!cachedSkins.containsKey(candidate.toLowerCase(Locale.ROOT))) {
+                          return candidate;
+                      }
+                  }
+                  return null;
+              }
+
+              private @Nullable SkinData fetchFromMojangBlocking(String username) {
+                  try {
+                      PlayerProfile profile = Bukkit.createProfile(username);
+                      if (profile.complete(true)) {
+                          for (ProfileProperty prop : profile.getProperties()) {
+                              if ("textures".equals(prop.getName()) && prop.getValue() != null && prop.getSignature() != null) {
+                                  return new SkinData(username, prop.getValue(), prop.getSignature());
+                              }
+                          }
+                      }
+                  } catch (Throwable ignored) {}
+                  return null;
               }
           }
           EOF
@@ -670,7 +1035,10 @@ jobs:
           cat << 'EOF' > src/main/java/net/strudsmp/bots/bot/SurvivalBot.java
           package net.strudsmp.bots.bot;
 
+          import com.google.common.collect.ImmutableMultimap;
           import com.mojang.authlib.GameProfile;
+          import com.mojang.authlib.properties.Property;
+          import com.mojang.authlib.properties.PropertyMap;
           import io.netty.channel.embedded.EmbeddedChannel;
           import net.minecraft.network.Connection;
           import net.minecraft.network.protocol.Packet;
@@ -685,6 +1053,7 @@ jobs:
           import net.minecraft.server.network.ServerGamePacketListenerImpl;
           import net.minecraft.world.InteractionHand;
           import net.strudsmp.bots.StrudBotsPlugin;
+          import net.strudsmp.bots.skins.BotSkinManager;
           import org.bukkit.*;
           import org.bukkit.block.Block;
           import org.bukkit.block.BlockFace;
@@ -698,7 +1067,9 @@ jobs:
           import org.bukkit.inventory.EquipmentSlot;
           import org.bukkit.inventory.Inventory;
           import org.bukkit.inventory.ItemStack;
+          import org.bukkit.inventory.PlayerInventory;
           import org.bukkit.util.Vector;
+          import org.jetbrains.annotations.Nullable;
 
           import java.util.*;
 
@@ -729,15 +1100,18 @@ jobs:
               private ServerPlayer nmsPlayer;
               private BotPacketListenerImpl packetListener;
               private final String name;
+              private @Nullable BotSkinManager.SkinData currentSkin;
               private final Random random = new Random();
               private volatile boolean deadOrRespawning = false;
               private long lastScanMs = 0L;
 
-              private SurvivalBot(StrudBotsPlugin plugin, ServerPlayer nmsPlayer, BotPacketListenerImpl packetListener, String name) {
+              private SurvivalBot(StrudBotsPlugin plugin, ServerPlayer nmsPlayer, BotPacketListenerImpl packetListener,
+                                  String name, @Nullable BotSkinManager.SkinData skin) {
                   this.plugin = plugin;
                   this.nmsPlayer = nmsPlayer;
                   this.packetListener = packetListener;
                   this.name = name;
+                  this.currentSkin = skin;
               }
 
               private static class BotPacketListenerImpl extends ServerGamePacketListenerImpl {
@@ -768,10 +1142,20 @@ jobs:
                   }
               }
 
-              public static SurvivalBot spawn(StrudBotsPlugin plugin, String name, Location loc) {
+              private static GameProfile buildProfile(UUID uuid, String name, @Nullable BotSkinManager.SkinData skin) {
+                  if (skin != null && skin.value() != null && skin.signature() != null) {
+                      PropertyMap props = new PropertyMap(ImmutableMultimap.of(
+                          "textures", new Property("textures", skin.value(), skin.signature())
+                      ));
+                      return new GameProfile(uuid, name, props);
+                  }
+                  return new GameProfile(uuid, name);
+              }
+
+              public static SurvivalBot spawn(StrudBotsPlugin plugin, String name, Location loc, @Nullable BotSkinManager.SkinData skin) {
                   MinecraftServer server = ((CraftServer) Bukkit.getServer()).getServer();
                   ServerLevel level = ((CraftWorld) Objects.requireNonNull(loc.getWorld())).getHandle();
-                  GameProfile profile = new GameProfile(UUID.randomUUID(), name);
+                  GameProfile profile = buildProfile(UUID.randomUUID(), name, skin);
 
                   int minPing = plugin.getConfig().getInt("settings.min-ping", 28);
                   int maxPing = plugin.getConfig().getInt("settings.max-ping", 88);
@@ -789,10 +1173,39 @@ jobs:
                   server.getPlayerList().placeNewPlayer(connection, nmsPlayer, cookie);
                   nmsPlayer.connection = listener;
 
-                  SurvivalBot bot = new SurvivalBot(plugin, nmsPlayer, listener, name);
+                  SurvivalBot bot = new SurvivalBot(plugin, nmsPlayer, listener, name, skin);
+                  bot.enableAllSkinLayers();
                   bot.applyLowLagViewDistances();
                   bot.broadcastTabEntry();
                   return bot;
+              }
+
+              /** Enables all 3D skin overlay layers (hat, jacket, sleeves, pants, cape = 0x7F). */
+              private void enableAllSkinLayers() {
+                  try {
+                      ClientInformation def = ClientInformation.createDefault();
+                      var components = ClientInformation.class.getRecordComponents();
+                      Object[] args = new Object[components.length];
+                      Class<?>[] types = new Class<?>[components.length];
+                      for (int i = 0; i < components.length; i++) {
+                          types[i] = components[i].getType();
+                          Object val = components[i].getAccessor().invoke(def);
+                          if (components[i].getName().toLowerCase(Locale.ROOT).contains("modelcustom")) {
+                              val = 127;
+                          }
+                          args[i] = val;
+                      }
+                      ClientInformation fullLayers = ClientInformation.class.getDeclaredConstructor(types).newInstance(args);
+                      nmsPlayer.updateOptions(fullLayers);
+                  } catch (Throwable ignored) {}
+              }
+
+              /** Live-swaps the bot's skin in place by recreating its ServerPlayer at the same location/inventory. */
+              public void applyNewSkin(BotSkinManager.SkinData newSkin) {
+                  this.currentSkin = newSkin;
+                  Location loc = getLocation().clone();
+                  ItemStack[] invCopy = getBukkitEntity().getInventory().getContents().clone();
+                  recreateEntityAt(loc, invCopy);
               }
 
               private void applyLowLagViewDistances() {
@@ -826,7 +1239,7 @@ jobs:
               }
 
               public boolean isStuckDead() {
-                  if (deadOrRespawning) return false; // already scheduled via PlayerDeathEvent
+                  if (deadOrRespawning) return false;
                   try {
                       return nmsPlayer.isDeadOrDying() || getBukkitEntity().isDead() || getBukkitEntity().getHealth() <= 0.0;
                   } catch (Throwable t) {
@@ -843,7 +1256,7 @@ jobs:
                   }
               }
 
-              /** Cleanly removes the sideways corpse and respawns the bot upright and alive. */
+              /** Cleanly removes the sideways corpse and respawns the bot upright with its unique skin intact. */
               public void respawnCleanly() {
                   UUID oldUuid = nmsPlayer.getUUID();
                   Location fallbackSpawn = getLocation().getWorld() != null
@@ -857,20 +1270,25 @@ jobs:
                       }
                   } catch (Throwable ignored) {}
 
-                  // Refresh ServerPlayer handle if Paper swapped the entity on respawn
                   Player refreshed = Bukkit.getPlayer(oldUuid);
                   if (refreshed instanceof CraftPlayer cp && !cp.isDead() && cp.getHealth() > 0.0) {
                       this.nmsPlayer = cp.getHandle();
                       this.nmsPlayer.connection = this.packetListener;
                       this.packetListener.player = this.nmsPlayer;
                       this.nmsPlayer.resetFallDistance();
+                      enableAllSkinLayers();
                       applyLowLagViewDistances();
                       broadcastTabEntry();
                       this.deadOrRespawning = false;
                       return;
                   }
 
-                  // Hard fallback: cleanly discard stuck corpse and recreate living ServerPlayer
+                  recreateEntityAt(fallbackSpawn, null);
+                  this.deadOrRespawning = false;
+              }
+
+              private void recreateEntityAt(Location targetLoc, @Nullable ItemStack[] restoreInv) {
+                  UUID oldUuid = nmsPlayer.getUUID();
                   try {
                       MinecraftServer server = ((CraftServer) Bukkit.getServer()).getServer();
                       ClientboundPlayerInfoRemovePacket removePacket =
@@ -883,10 +1301,10 @@ jobs:
                       nmsPlayer.discard();
                       server.getPlayerList().remove(nmsPlayer);
 
-                      ServerLevel level = ((CraftWorld) Objects.requireNonNull(fallbackSpawn.getWorld())).getHandle();
-                      GameProfile profile = new GameProfile(oldUuid, name);
+                      ServerLevel level = ((CraftWorld) Objects.requireNonNull(targetLoc.getWorld())).getHandle();
+                      GameProfile profile = buildProfile(oldUuid, name, currentSkin);
                       ServerPlayer fresh = new ServerPlayer(server, level, profile, ClientInformation.createDefault());
-                      fresh.setPos(fallbackSpawn.getX(), fallbackSpawn.getY(), fallbackSpawn.getZ());
+                      fresh.setPos(targetLoc.getX(), targetLoc.getY(), targetLoc.getZ());
 
                       Connection connection = new Connection(PacketFlow.SERVERBOUND);
                       connection.channel = new EmbeddedChannel();
@@ -900,12 +1318,14 @@ jobs:
 
                       this.nmsPlayer = fresh;
                       this.packetListener = newListener;
+                      if (restoreInv != null) {
+                          getBukkitEntity().getInventory().setContents(restoreInv);
+                      }
                       plugin.updateBotUuidMapping(oldUuid, this);
+                      enableAllSkinLayers();
                       applyLowLagViewDistances();
                       broadcastTabEntry();
                   } catch (Throwable ignored) {}
-
-                  this.deadOrRespawning = false;
               }
 
               public void sendTabEntryTo(Player viewer) {
@@ -973,7 +1393,7 @@ jobs:
                   return getBukkitEntity().getLocation();
               }
 
-              private boolean isSafeWalkable(Location loc) {
+              private boolean isWalkableOrClearable(Location loc, boolean allowBreakLeaves) {
                   World w = loc.getWorld();
                   if (w == null) return false;
                   int bx = loc.getBlockX();
@@ -985,55 +1405,82 @@ jobs:
                   Block head = w.getBlockAt(bx, by + 1, bz);
                   Block ground = w.getBlockAt(bx, by - 1, bz);
 
-                  if (!feet.isPassable() || !head.isPassable()) return false;
                   if (HAZARDS.contains(feet.getType()) || HAZARDS.contains(ground.getType())) return false;
-                  return !ground.isPassable();
+
+                  // Clear blocking leaves in forest canopies so bots never get stuck under trees
+                  if (allowBreakLeaves && Tag.LEAVES.isTagged(head.getType())) {
+                      tryBreakFoliage(head);
+                  }
+                  if (allowBreakLeaves && Tag.LEAVES.isTagged(feet.getType())) {
+                      tryBreakFoliage(feet);
+                  }
+
+                  boolean feetOk = feet.isPassable() || feet.getType() == Material.WATER;
+                  boolean headOk = head.isPassable();
+                  boolean groundOk = !ground.isPassable() || ground.getType() == Material.WATER;
+
+                  return feetOk && headOk && groundOk;
               }
 
-              /** Safe, anti-suffocation smooth step with aligned body/head rotation. */
-              public boolean stepToward(Location target, double reachDistance) {
-                  if (isDeadOrRespawning() || target == null) return false;
+              private void tryBreakFoliage(Block block) {
+                  Player bp = getBukkitEntity();
+                  BlockBreakEvent evt = new BlockBreakEvent(block, bp);
+                  Bukkit.getPluginManager().callEvent(evt);
+                  if (!evt.isCancelled()) {
+                      nmsPlayer.swing(InteractionHand.MAIN_HAND);
+                      block.setType(Material.AIR, false);
+                  }
+              }
+
+              /**
+               * Smooth, anti-stuck, multi-angle walking step with leaf clearing, water crossing,
+               * and 1-up / 2-down terrain navigation.
+               * Returns: 1 = reached target, 0 = moved closer, -1 = blocked this step.
+               */
+              public int stepToward(Location target, double reachDistance) {
+                  if (isDeadOrRespawning() || target == null) return -1;
                   Location current = getLocation();
-                  if (current.getWorld() != target.getWorld()) return false;
+                  if (current.getWorld() != target.getWorld()) return -1;
 
                   double distSq = current.distanceSquared(target);
                   if (distSq <= reachDistance * reachDistance) {
                       lookAt(target);
-                      return true;
+                      return 1;
                   }
 
                   Vector flat = target.toVector().subtract(current.toVector()).setY(0);
-                  if (flat.lengthSquared() < 0.001) {
+                  if (flat.lengthSquared() < 0.002) {
                       lookAt(target);
-                      return true;
+                      return 1;
                   }
                   Vector dir = flat.normalize();
-                  double stepLen = 0.38;
+                  double stepLen = 0.34;
 
-                  // Candidate moves: straight, slight left, slight right
-                  Vector[] attempts = new Vector[] {
-                      dir,
-                      new Vector(dir.getX() * 0.85 - dir.getZ() * 0.52, 0, dir.getX() * 0.52 + dir.getZ() * 0.85),
-                      new Vector(dir.getX() * 0.85 + dir.getZ() * 0.52, 0, -dir.getX() * 0.52 + dir.getZ() * 0.85)
-                  };
-
+                  // 7 steering angles: straight, +/-35deg, +/-75deg, +/-115deg
+                  double[] anglesDeg = {0, 35, -35, 75, -75, 115, -115};
                   Location chosen = null;
-                  for (Vector v : attempts) {
-                      Location base = current.clone().add(v.getX() * stepLen, 0, v.getZ() * stepLen);
-                      if (isSafeWalkable(base)) {
-                          chosen = base;
-                          break;
+
+                  for (int idx = 0; idx < anglesDeg.length; idx++) {
+                      double rad = Math.toRadians(anglesDeg[idx]);
+                      double cos = Math.cos(rad);
+                      double sin = Math.sin(rad);
+                      double vx = dir.getX() * cos - dir.getZ() * sin;
+                      double vz = dir.getX() * sin + dir.getZ() * cos;
+                      boolean clearLeaves = (idx == 0);
+
+                      Location base = current.clone().add(vx * stepLen, 0, vz * stepLen);
+                      double[] yOffsets = {0.0, 1.0, -1.0, -2.0};
+                      for (double dy : yOffsets) {
+                          Location candidate = base.clone().add(0, dy, 0);
+                          if (dy != 0.0) {
+                              candidate.setY(Math.floor(candidate.getY()));
+                          }
+                          if (isWalkableOrClearable(candidate, clearLeaves)) {
+                              chosen = candidate;
+                              break;
+                          }
                       }
-                      Location up = base.clone().add(0, 1, 0);
-                      if (isSafeWalkable(up)) {
-                          chosen = up;
-                          break;
-                      }
-                      Location down = base.clone().add(0, -1, 0);
-                      if (isSafeWalkable(down)) {
-                          chosen = down;
-                          break;
-                      }
+                      if (chosen != null) break;
                   }
 
                   if (chosen != null) {
@@ -1043,11 +1490,14 @@ jobs:
                       nmsPlayer.setYHeadRot(yaw);
                       nmsPlayer.setXRot(0f);
                       nmsPlayer.resetFallDistance();
+                      nmsPlayer.setDeltaMovement(0, 0, 0);
+                      nmsPlayer.setOnGround(true);
                       nmsPlayer.setPos(chosen.getX(), chosen.getY(), chosen.getZ());
-                  } else {
-                      lookAt(target);
+                      return 0;
                   }
-                  return false;
+
+                  lookAt(target);
+                  return -1;
               }
 
               public void lookAt(Location target) {
@@ -1086,7 +1536,6 @@ jobs:
                   Material type = block.getType();
                   Location loc = block.getLocation();
 
-                  // Zero-entity-lag break: directly add realistic drop to bot inventory
                   block.setType(Material.AIR, false);
                   loc.getWorld().playSound(loc, type.createBlockData().getSoundGroup().getBreakSound(), 0.7f, 1.0f);
 
@@ -1099,13 +1548,12 @@ jobs:
 
               private ItemStack computeDropFor(Material type) {
                   return switch (type) {
-                      case STONE -> {
-                          // Small realistic chance to discover ores while mining stone
+                      case STONE, ANDESITE, GRANITE, DIORITE -> {
                           int roll = random.nextInt(100);
-                          if (roll < 4) yield new ItemStack(Material.DIAMOND, 1);
-                          if (roll < 14) yield new ItemStack(Material.RAW_IRON, 1 + random.nextInt(2));
-                          if (roll < 22) yield new ItemStack(Material.RAW_GOLD, 1);
-                          if (roll < 34) yield new ItemStack(Material.COAL, 1 + random.nextInt(2));
+                          if (roll < 5) yield new ItemStack(Material.DIAMOND, 1);
+                          if (roll < 16) yield new ItemStack(Material.RAW_IRON, 1 + random.nextInt(2));
+                          if (roll < 24) yield new ItemStack(Material.RAW_GOLD, 1);
+                          if (roll < 38) yield new ItemStack(Material.COAL, 1 + random.nextInt(2));
                           yield new ItemStack(Material.COBBLESTONE, 1);
                       }
                       case COAL_ORE, DEEPSLATE_COAL_ORE -> new ItemStack(Material.COAL, 1 + random.nextInt(2));
@@ -1175,7 +1623,7 @@ jobs:
               }
 
               public void convertLogsToPlanks() {
-                  Inventory inv = getBukkitEntity().getInventory();
+                  PlayerInventory inv = getBukkitEntity().getInventory();
                   for (int i = 0; i < inv.getSize(); i++) {
                       ItemStack stack = inv.getItem(i);
                       if (stack != null && LOG_TYPES.contains(stack.getType()) && stack.getAmount() >= 4) {
@@ -1196,14 +1644,14 @@ jobs:
 
               private boolean canScanNow() {
                   long now = System.currentTimeMillis();
-                  if (now - lastScanMs < 3500L) return false;
+                  if (now - lastScanMs < 1200L) return false;
                   if (!plugin.tryConsumeBlockScanBudget()) return false;
                   lastScanMs = now;
                   return true;
               }
 
-              /** Lag-safe, loaded-chunks-only scan for ANY natural tree log. */
-              public Block findNearestLog() {
+              /** Lag-safe, loaded-chunks-only scan for natural tree logs, skipping recently unreachable blocks. */
+              public Block findNearestLog(Set<Long> ignoredBlocks) {
                   if (!canScanNow()) return null;
                   Location origin = getLocation();
                   World world = origin.getWorld();
@@ -1223,12 +1671,12 @@ jobs:
                           if (!world.isChunkLoaded(bx >> 4, bz >> 4)) continue;
                           for (int y = -2; y <= 5; y++) {
                               Block b = world.getBlockAt(bx, oy + y, bz);
-                              if (LOG_TYPES.contains(b.getType())) {
-                                  double d = b.getLocation().distanceSquared(origin);
-                                  if (d < bestDist) {
-                                      bestDist = d;
-                                      best = b;
-                                  }
+                              if (!LOG_TYPES.contains(b.getType())) continue;
+                              if (ignoredBlocks.contains(packBlockKey(b))) continue;
+                              double d = b.getLocation().distanceSquared(origin);
+                              if (d < bestDist) {
+                                  bestDist = d;
+                                  best = b;
                               }
                           }
                       }
@@ -1236,8 +1684,8 @@ jobs:
                   return best;
               }
 
-              /** Lag-safe, single-pass scan for ores & stone in loaded chunks only. */
-              public Block findNearestMineable() {
+              /** Lag-safe scan for ores & stone (checks deeper y=-5..4 so bots find stone even under grass/dirt). */
+              public Block findNearestMineable(Set<Long> ignoredBlocks) {
                   if (!canScanNow()) return null;
                   Location origin = getLocation();
                   World world = origin.getWorld();
@@ -1258,10 +1706,11 @@ jobs:
                           int bx = ox + x;
                           int bz = oz + z;
                           if (!world.isChunkLoaded(bx >> 4, bz >> 4)) continue;
-                          for (int y = -3; y <= 3; y++) {
+                          for (int y = -5; y <= 4; y++) {
                               Block b = world.getBlockAt(bx, oy + y, bz);
                               Material m = b.getType();
                               if (!MINEABLE_TYPES.contains(m)) continue;
+                              if (ignoredBlocks.contains(packBlockKey(b))) continue;
                               double d = b.getLocation().distanceSquared(origin);
                               if (m.name().endsWith("_ORE")) {
                                   if (d < bestOreDist) {
@@ -1278,8 +1727,14 @@ jobs:
                   return bestOre != null ? bestOre : bestStone;
               }
 
+              public static long packBlockKey(Block b) {
+                  return ((long) (b.getX() & 0x3FFFFFF) << 38)
+                      | ((long) (b.getZ() & 0x3FFFFFF) << 12)
+                      | (b.getY() & 0xFFF);
+              }
+
               public void depositSurplusTo(Inventory chestInv) {
-                  Inventory botInv = getBukkitEntity().getInventory();
+                  PlayerInventory botInv = getBukkitEntity().getInventory();
                   for (int i = 0; i < botInv.getSize(); i++) {
                       ItemStack stack = botInv.getItem(i);
                       if (stack == null) continue;
@@ -1302,15 +1757,20 @@ jobs:
               }
 
               public Location pickNearbyWanderPoint(Location origin, int radius) {
-                  double dx = (random.nextDouble() * 2 - 1) * radius;
-                  double dz = (random.nextDouble() * 2 - 1) * radius;
-                  Location candidate = origin.clone().add(dx, 0, dz);
-                  World w = candidate.getWorld();
-                  if (w != null && w.isChunkLoaded(candidate.getBlockX() >> 4, candidate.getBlockZ() >> 4)) {
-                      int hy = w.getHighestBlockYAt(candidate);
-                      candidate.setY(hy + 1);
+                  World w = origin.getWorld();
+                  for (int attempt = 0; attempt < 6; attempt++) {
+                      double angle = random.nextDouble() * Math.PI * 2.0;
+                      double dist = 5.0 + random.nextDouble() * Math.max(4.0, radius - 5.0);
+                      Location candidate = origin.clone().add(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
+                      if (w != null && w.isChunkLoaded(candidate.getBlockX() >> 4, candidate.getBlockZ() >> 4)) {
+                          int hy = w.getHighestBlockYAt(candidate);
+                          candidate.setY(hy + 1);
+                          if (!HAZARDS.contains(w.getBlockAt(candidate.getBlockX(), hy, candidate.getBlockZ()).getType())) {
+                              return candidate;
+                          }
+                      }
                   }
-                  return candidate;
+                  return origin.clone().add(random.nextInt(9) - 4, 0, random.nextInt(9) - 4);
               }
           }
           EOF
@@ -1390,8 +1850,7 @@ jobs:
           import org.bukkit.inventory.ItemStack;
           import org.bukkit.inventory.PlayerInventory;
 
-          import java.util.List;
-          import java.util.Random;
+          import java.util.*;
 
           public class BotBrain {
 
@@ -1404,53 +1863,90 @@ jobs:
               private Location homeOrigin;
               private Location chestLocation;
               private Location currentWalkTarget;
+              private Location lastStepPos;
               private Block cachedBlockTarget;
+
+              private final Map<Long, Long> unreachableBlocks = new HashMap<>();
 
               private int buildIndex = 0;
               private int idleTicks = 0;
-              private int rtpWaitTicks = 0;
+              private int stuckSteps = 0;
+              private int emptySearchCount = 0;
               private int protectedFailures = 0;
               private boolean rtpQueued = false;
+              private boolean rtpCompleted = false;
+              private boolean isAfkToggled = false;
 
               public BotBrain(StrudBotsPlugin plugin, SurvivalBot bot, Location initialOrigin) {
                   this.plugin = plugin;
                   this.bot = bot;
                   this.cmd = plugin.getCommandController();
                   this.homeOrigin = initialOrigin.clone();
+                  this.lastStepPos = initialOrigin.clone();
               }
 
               public BotState getState() {
                   return state;
               }
 
-              /** Called after the bot cleanly respawns from a death. */
               public void onRespawned() {
                   this.currentWalkTarget = null;
                   this.cachedBlockTarget = null;
                   this.chestLocation = null;
+                  this.unreachableBlocks.clear();
                   this.buildIndex = 0;
                   this.idleTicks = 0;
-                  this.rtpWaitTicks = 0;
+                  this.stuckSteps = 0;
+                  this.emptySearchCount = 0;
                   this.protectedFailures = 0;
                   this.rtpQueued = false;
+                  this.rtpCompleted = false;
+                  this.isAfkToggled = false;
                   this.homeOrigin = bot.getLocation().clone();
+                  this.lastStepPos = this.homeOrigin.clone();
                   this.state = plugin.getConfig().getBoolean("settings.rtp-on-respawn", true)
                       ? BotState.FRESH_SPAWN
                       : BotState.GATHER_WOOD;
               }
 
-              /** Fast 2-tick smooth walking step (no block scanning). */
+              /** Fast 2-tick smooth walking step with active unstuck detection so bots never freeze in place. */
               public void tickMovementStep() {
                   if (bot.isDeadOrRespawning()) return;
-                  if (currentWalkTarget != null) {
-                      if (bot.stepToward(currentWalkTarget, 2.2)) {
-                          currentWalkTarget = null;
+                  if (currentWalkTarget == null) {
+                      stuckSteps = 0;
+                      return;
+                  }
+
+                  Location before = bot.getLocation();
+                  int result = bot.stepToward(currentWalkTarget, 2.3);
+                  if (result == 1) {
+                      currentWalkTarget = null;
+                      stuckSteps = 0;
+                      return;
+                  }
+
+                  Location after = bot.getLocation();
+                  if (result == -1 || (lastStepPos != null && lastStepPos.getWorld() == after.getWorld() && lastStepPos.distanceSquared(after) < 0.02)) {
+                      stuckSteps++;
+                  } else {
+                      stuckSteps = 0;
+                  }
+                  lastStepPos = after.clone();
+
+                  // Unstuck recovery after ~0.8 seconds of no movement
+                  if (stuckSteps >= 8) {
+                      stuckSteps = 0;
+                      if (cachedBlockTarget != null) {
+                          unreachableBlocks.put(SurvivalBot.packBlockKey(cachedBlockTarget), System.currentTimeMillis() + 20_000L);
+                          cachedBlockTarget = null;
                       }
+                      currentWalkTarget = bot.pickNearbyWanderPoint(before, 14);
                   }
               }
 
               public void tick() {
                   if (bot.isDeadOrRespawning()) return;
+                  purgeExpiredUnreachable();
 
                   switch (state) {
                       case FRESH_SPAWN -> handleFreshSpawn();
@@ -1464,18 +1960,31 @@ jobs:
                   }
               }
 
+              private void purgeExpiredUnreachable() {
+                  if (unreachableBlocks.isEmpty()) return;
+                  long now = System.currentTimeMillis();
+                  unreachableBlocks.values().removeIf(exp -> exp < now);
+              }
+
               private void handleFreshSpawn() {
                   if (plugin.getConfig().getBoolean("settings.use-rtp-on-spawn", true)) {
                       if (!rtpQueued) {
                           rtpQueued = true;
-                          rtpWaitTicks = 0;
+                          rtpCompleted = false;
                           int rtpSlot = plugin.getConfig().getInt("economy.gui-slots.rtp-overworld", 11);
-                          cmd.queueRtp(bot, rtpSlot);
+                          cmd.queueRtp(bot, rtpSlot, () -> {
+                              this.homeOrigin = bot.getLocation().clone();
+                              this.currentWalkTarget = null;
+                              this.rtpCompleted = true;
+                          });
+                      }
+                      if (!rtpCompleted) {
+                          // Stroll around naturally while waiting for our staggered RTP slot instead of standing frozen
+                          if (currentWalkTarget == null) {
+                              currentWalkTarget = bot.pickNearbyWanderPoint(bot.getLocation(), 10);
+                          }
                           return;
                       }
-                      rtpWaitTicks++;
-                      // Wait briefly for staggered RTP teleport to land
-                      if (rtpWaitTicks < 6) return;
                   }
                   this.homeOrigin = bot.getLocation().clone();
                   cmd.runCommand(bot, "sethome base");
@@ -1485,29 +1994,40 @@ jobs:
               private void handleWoodcutting() {
                   if (bot.countAnyLogs() >= 10) {
                       cachedBlockTarget = null;
+                      emptySearchCount = 0;
                       state = BotState.CRAFTING;
                       return;
                   }
 
                   if (cachedBlockTarget == null || cachedBlockTarget.isPassable()) {
-                      cachedBlockTarget = bot.findNearestLog();
+                      cachedBlockTarget = bot.findNearestLog(unreachableBlocks.keySet());
                   }
 
                   if (cachedBlockTarget == null) {
+                      emptySearchCount++;
                       if (currentWalkTarget == null) {
-                          currentWalkTarget = bot.pickNearbyWanderPoint(homeOrigin, 16);
+                          currentWalkTarget = bot.pickNearbyWanderPoint(bot.getLocation(), 18);
+                      }
+                      // If no trees nearby after roaming a bit, switch straight to mining so bot stays busy
+                      if (emptySearchCount >= 5) {
+                          emptySearchCount = 0;
+                          state = BotState.MINING;
                       }
                       return;
                   }
 
+                  emptySearchCount = 0;
                   Location logLoc = cachedBlockTarget.getLocation().add(0.5, 0, 0.5);
-                  if (bot.getLocation().distanceSquared(logLoc) <= 12.0) {
+                  if (bot.getLocation().distanceSquared(logLoc) <= 16.0) {
                       currentWalkTarget = null;
                       bot.lookAt(logLoc);
                       bot.equipBestTool(cachedBlockTarget.getType());
                       boolean broke = bot.swingAndBreak(cachedBlockTarget);
+                      if (!broke) {
+                          unreachableBlocks.put(SurvivalBot.packBlockKey(cachedBlockTarget), System.currentTimeMillis() + 30_000L);
+                          handleProtectedZoneFailure();
+                      }
                       cachedBlockTarget = null;
-                      if (!broke) handleProtectedZoneFailure();
                   } else {
                       currentWalkTarget = logLoc;
                   }
@@ -1526,8 +2046,9 @@ jobs:
               }
 
               private void handleMining() {
-                  if (bot.countSellableItems() >= 20) {
+                  if (bot.countSellableItems() >= 18) {
                       cachedBlockTarget = null;
+                      emptySearchCount = 0;
                       if (chestLocation == null && bot.countItem(Material.COBBLESTONE) >= 16) {
                           state = BotState.BUILD_HOUSE;
                       } else {
@@ -1537,24 +2058,34 @@ jobs:
                   }
 
                   if (cachedBlockTarget == null || cachedBlockTarget.isPassable()) {
-                      cachedBlockTarget = bot.findNearestMineable();
+                      cachedBlockTarget = bot.findNearestMineable(unreachableBlocks.keySet());
                   }
 
                   if (cachedBlockTarget == null) {
+                      emptySearchCount++;
                       if (currentWalkTarget == null) {
-                          currentWalkTarget = bot.pickNearbyWanderPoint(homeOrigin, 16);
+                          // Roam actively to find cliffs/caves/stone outcrops
+                          currentWalkTarget = bot.pickNearbyWanderPoint(bot.getLocation(), 22);
+                      }
+                      if (emptySearchCount >= 5) {
+                          emptySearchCount = 0;
+                          state = BotState.GATHER_WOOD;
                       }
                       return;
                   }
 
+                  emptySearchCount = 0;
                   Location targetLoc = cachedBlockTarget.getLocation().add(0.5, 0, 0.5);
-                  if (bot.getLocation().distanceSquared(targetLoc) <= 12.0) {
+                  if (bot.getLocation().distanceSquared(targetLoc) <= 16.0) {
                       currentWalkTarget = null;
                       bot.lookAt(targetLoc);
                       bot.equipBestTool(cachedBlockTarget.getType());
                       boolean broke = bot.swingAndBreak(cachedBlockTarget);
+                      if (!broke) {
+                          unreachableBlocks.put(SurvivalBot.packBlockKey(cachedBlockTarget), System.currentTimeMillis() + 30_000L);
+                          handleProtectedZoneFailure();
+                      }
                       cachedBlockTarget = null;
-                      if (!broke) handleProtectedZoneFailure();
                   } else {
                       currentWalkTarget = targetLoc;
                   }
@@ -1569,7 +2100,7 @@ jobs:
                   HouseBlueprint.BlockStep step = steps.get(buildIndex);
                   Location target = homeOrigin.clone().add(step.dx(), step.dy(), step.dz());
 
-                  if (bot.getLocation().distanceSquared(target) <= 20.0) {
+                  if (bot.getLocation().distanceSquared(target) <= 22.0) {
                       currentWalkTarget = null;
                       bot.lookAt(target);
                       boolean placed = bot.swingAndPlace(target.getBlock(), step.material());
@@ -1591,7 +2122,7 @@ jobs:
                       state = BotState.ECONOMY_CYCLE;
                       return;
                   }
-                  if (bot.getLocation().distanceSquared(chestLocation) <= 12.0) {
+                  if (bot.getLocation().distanceSquared(chestLocation) <= 14.0) {
                       currentWalkTarget = null;
                       bot.lookAt(chestLocation);
                       bot.playChestOpenAnimation(chestLocation);
@@ -1603,17 +2134,14 @@ jobs:
               }
 
               private void handleEconomyCycle() {
-                  // 1. Try listing a valuable item on /ah above market price (respecting global AH cooldown)
                   boolean listedAh = tryListAboveMarketOnAh();
 
-                  // 2. Run /sell GUI with remaining sellable mined items
                   if (!listedAh || bot.countSellableItems() >= 8) {
                       String sellCmd = plugin.getConfig().getString("economy.sell-command", "sell");
                       int sellSlot = plugin.getConfig().getInt("economy.gui-slots.sell-confirm", 49);
                       cmd.runSellGuiAndDeposit(bot, sellCmd, sellSlot);
                   }
 
-                  // 3. Occasional utility command (/ec or /daily)
                   int extra = random.nextInt(5);
                   if (extra == 0) {
                       cmd.runCommand(bot, "ec");
@@ -1622,6 +2150,7 @@ jobs:
                   }
 
                   idleTicks = 0;
+                  isAfkToggled = false;
                   state = BotState.IDLE;
               }
 
@@ -1635,7 +2164,6 @@ jobs:
                   int bestSlot = -1;
                   double bestMarketVal = 0;
 
-                  // Pick the highest-value real stack in the bot's inventory
                   for (int i = 0; i < inv.getSize(); i++) {
                       ItemStack stack = inv.getItem(i);
                       if (stack == null || stack.getType().isAir()) continue;
@@ -1660,7 +2188,6 @@ jobs:
                   int rawPrice = (int) Math.ceil(bestMarketVal * markup);
                   int cleanPrice = roundToHumanPrice(rawPrice);
 
-                  // Swap chosen stack into main hand and list via /ah add <price>
                   ItemStack previousHand = inv.getItemInMainHand();
                   inv.setItem(bestSlot, previousHand);
                   inv.setItemInMainHand(chosen);
@@ -1677,14 +2204,25 @@ jobs:
                   return Math.max(50, ((price + 9) / 10) * 10);
               }
 
+              /** Short, active break so bots don't stand around frozen; most keep roaming and return to work quickly. */
               private void handleIdle() {
-                  bot.lookAroundGently();
                   idleTicks++;
-                  if (idleTicks == 1) {
+                  if (idleTicks == 1 && random.nextInt(4) == 0) {
+                      isAfkToggled = true;
                       cmd.toggleAfk(bot);
                   }
-                  if (idleTicks >= 16) {
-                      cmd.toggleAfk(bot);
+                  if (!isAfkToggled) {
+                      if (currentWalkTarget == null) {
+                          currentWalkTarget = bot.pickNearbyWanderPoint(homeOrigin, 12);
+                      }
+                  } else {
+                      bot.lookAroundGently();
+                  }
+                  if (idleTicks >= 5) {
+                      if (isAfkToggled) {
+                          cmd.toggleAfk(bot);
+                          isAfkToggled = false;
+                      }
                       cmd.runCommand(bot, "home base");
                       state = random.nextBoolean() ? BotState.MINING : BotState.GATHER_WOOD;
                   }
@@ -1695,6 +2233,7 @@ jobs:
                   if (protectedFailures >= 3) {
                       protectedFailures = 0;
                       rtpQueued = false;
+                      rtpCompleted = false;
                       state = BotState.FRESH_SPAWN;
                   }
               }
@@ -1715,6 +2254,7 @@ jobs:
           import org.bukkit.inventory.Inventory;
           import org.bukkit.inventory.InventoryView;
           import org.bukkit.inventory.ItemStack;
+          import org.jetbrains.annotations.Nullable;
 
           public class BotCommandController {
 
@@ -1737,7 +2277,7 @@ jobs:
               }
 
               public boolean canPostToAh() {
-                  long cdMs = plugin.getConfig().getLong("economy.ah-global-cooldown-seconds", 90L) * 1000L;
+                  long cdMs = plugin.getConfig().getLong("economy.ah-global-cooldown-seconds", 75L) * 1000L;
                   return (System.currentTimeMillis() - lastAhPostMs) >= cdMs;
               }
 
@@ -1749,17 +2289,22 @@ jobs:
                   runCommand(bot, "ah add " + price);
               }
 
-              /** Staggers /rtp globally so bots never trigger chunk-generation lag spikes. */
-              public void queueRtp(SurvivalBot bot, int rtpSlot) {
-                  long cooldownMs = Math.max(20L, plugin.getConfig().getLong("performance.rtp-global-cooldown-ticks", 30L)) * 50L;
+              /** Staggers /rtp globally so bots never trigger chunk-generation lag spikes, then invokes onLanded. */
+              public void queueRtp(SurvivalBot bot, int rtpSlot, @Nullable Runnable onLanded) {
+                  long cooldownMs = Math.max(15L, plugin.getConfig().getLong("performance.rtp-global-cooldown-ticks", 25L)) * 50L;
                   long now = System.currentTimeMillis();
                   long scheduledAt = Math.max(now, nextRtpAllowedMs);
                   nextRtpAllowedMs = scheduledAt + cooldownMs;
-                  long delayTicks = Math.max(1L, (scheduledAt - now) / 50L);
+                  long delayTicks = Math.max(2L, (scheduledAt - now) / 50L);
 
                   Bukkit.getScheduler().runTaskLater(plugin, () -> {
                       if (!bot.isDeadOrRespawning()) {
                           runGuiCommandAndClick(bot, "rtp", rtpSlot, 10L);
+                          if (onLanded != null) {
+                              Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                                  if (!bot.isDeadOrRespawning()) onLanded.run();
+                              }, 28L);
+                          }
                       }
                   }, delayTicks);
               }
@@ -1863,6 +2408,7 @@ jobs:
           import net.strudsmp.bots.ai.BotState;
           import net.strudsmp.bots.bot.SurvivalBot;
           import org.bukkit.Bukkit;
+          import org.bukkit.Material;
           import org.bukkit.entity.Player;
 
           import java.util.*;
@@ -1871,20 +2417,73 @@ jobs:
           public class BotChatEngine {
 
               public enum Personality {
-                  QUIET,   // Rarely chats (feels realistic since many players lurk)
-                  CHILL,   // Short, lowercase, friendly
+                  QUIET,   // Rarely initiates chat
+                  CHILL,   // Friendly, relaxed, short lowercase
                   GRINDER, // Economy / mining / ah focused
-                  HYPE     // Casual SMP slang
+                  HYPE     // Energetic SMP banter
               }
+
+              private record ConversationLink(String botNameLower, long expiresAtMs) {}
 
               private final StrudBotsPlugin plugin;
               private final Random random = new Random();
               private final Map<UUID, Personality> personalities = new ConcurrentHashMap<>();
               private final Map<UUID, Long> botCooldowns = new ConcurrentHashMap<>();
+              private final Map<UUID, ConversationLink> activePlayerConversations = new ConcurrentHashMap<>();
               private final Deque<String> recentMessages = new ArrayDeque<>();
 
-              private long nextAmbientAtMs = System.currentTimeMillis() + 45_000L;
+              private long nextAmbientAtMs = System.currentTimeMillis() + 20_000L;
               private long lastReplyAtMs = 0L;
+
+              // Realistic 2-to-3 line SMP bot-to-bot mini-conversations
+              private static final List<String[]> BOT_CONVERSATIONS = List.of(
+                  new String[] {
+                      "yo anyone know what diamonds are going for on ah rn",
+                      "usually like 500 to 700 each depending on stack size",
+                      "bet ty gonna list a few once im out of this cave"
+                  },
+                  new String[] {
+                      "bro i just found a huge deepslate cave off rtp",
+                      "lucky ive been digging for 15 mins and barely got iron",
+                      "try rtp again honestly some biomes are way better"
+                  },
+                  new String[] {
+                      "whats the fastest way to make money early on here",
+                      "mine ores and dump cobble in /sell then list rare stuff on /ah",
+                      "also check /order sometimes people overpay for basic mats"
+                  },
+                  new String[] {
+                      "almost got blown up by a creeper with a full inv lol",
+                      "classic lol did u survive",
+                      "barely half a heart left"
+                  },
+                  new String[] {
+                      "anyone checked /daily today yet",
+                      "yeah just checked it, saving my sins for sinshop tho"
+                  },
+                  new String[] {
+                      "my iron pick broke mid vein again",
+                      "always carry like 2 extra picks when mining",
+                      "learned my lesson fr"
+                  },
+                  new String[] {
+                      "is /afk at spawn worth it for sins",
+                      "yeah if ur taking a break its free passive sins"
+                  },
+                  new String[] {
+                      "building a starter base rn and ran out of logs",
+                      "i might throw a stack of oak on /ah in a minute",
+                      "say less ill check ah"
+                  },
+                  new String[] {
+                      "bro how are people already stacked on /baltop",
+                      "prob flipping /ah and filling /order requests all day"
+                  },
+                  new String[] {
+                      "anyone else getting tons of coal and iron today",
+                      "yeah iron spawns feel crazy in these caves"
+                  }
+              );
 
               public BotChatEngine(StrudBotsPlugin plugin) {
                   this.plugin = plugin;
@@ -1893,9 +2492,9 @@ jobs:
               public void assignPersonality(SurvivalBot bot) {
                   int roll = random.nextInt(100);
                   Personality p;
-                  if (roll < 35) p = Personality.QUIET;
-                  else if (roll < 68) p = Personality.CHILL;
-                  else if (roll < 90) p = Personality.GRINDER;
+                  if (roll < 15) p = Personality.QUIET;
+                  else if (roll < 55) p = Personality.CHILL;
+                  else if (roll < 82) p = Personality.GRINDER;
                   else p = Personality.HYPE;
                   personalities.put(bot.getUniqueId(), p);
               }
@@ -1908,9 +2507,10 @@ jobs:
               public void clearAll() {
                   personalities.clear();
                   botCooldowns.clear();
+                  activePlayerConversations.clear();
               }
 
-              /** Periodic natural ambient chatter (only when at least 1 real player is online). */
+              /** Periodic natural ambient chatter + bot-to-bot mini-conversations when real players are online. */
               public void tickAmbient() {
                   if (!plugin.getConfig().getBoolean("chat.enabled", true)) return;
                   if (!hasRealPlayerOnline()) return;
@@ -1918,11 +2518,16 @@ jobs:
                   long now = System.currentTimeMillis();
                   if (now < nextAmbientAtMs) return;
 
-                  int minSec = Math.max(20, plugin.getConfig().getInt("chat.ambient-min-seconds", 55));
-                  int maxSec = Math.max(minSec + 10, plugin.getConfig().getInt("chat.ambient-max-seconds", 135));
+                  int minSec = Math.max(12, plugin.getConfig().getInt("chat.ambient-min-seconds", 22));
+                  int maxSec = Math.max(minSec + 8, plugin.getConfig().getInt("chat.ambient-max-seconds", 50));
                   nextAmbientAtMs = now + (minSec + random.nextInt(maxSec - minSec + 1)) * 1000L;
 
-                  SurvivalBot speaker = pickTalkativeBot(false);
+                  double convoChance = plugin.getConfig().getDouble("chat.conversation-chance", 0.40);
+                  if (plugin.getActiveBots().size() >= 2 && random.nextDouble() <= convoChance) {
+                      if (runBotToBotConversation()) return;
+                  }
+
+                  SurvivalBot speaker = pickTalkativeBot(null);
                   if (speaker == null) return;
 
                   List<String> pool = plugin.getConfig().getStringList("chat.ambient-messages");
@@ -1934,145 +2539,342 @@ jobs:
                   }
               }
 
+              private boolean runBotToBotConversation() {
+                  SurvivalBot botA = pickTalkativeBot(null);
+                  if (botA == null) return false;
+                  SurvivalBot botB = pickTalkativeBot(botA.getUniqueId());
+                  if (botB == null) return false;
+
+                  String[] script = BOT_CONVERSATIONS.get(random.nextInt(BOT_CONVERSATIONS.size()));
+                  if (recentMessages.contains(script[0])) {
+                      script = BOT_CONVERSATIONS.get(random.nextInt(BOT_CONVERSATIONS.size()));
+                  }
+
+                  scheduleHumanChat(botA, script[0], 15L);
+                  long delay2 = 75L + random.nextInt(60); // 3.75s - 6.75s later
+                  scheduleHumanChat(botB, script[1], delay2);
+
+                  if (script.length >= 3) {
+                      long delay3 = delay2 + 70L + random.nextInt(55);
+                      scheduleHumanChat(botA, script[2], delay3);
+                  }
+                  return true;
+              }
+
               public void onRealPlayerJoin(Player joined) {
                   if (!plugin.getConfig().getBoolean("chat.enabled", true)) return;
-                  double chance = plugin.getConfig().getDouble("chat.join-greet-chance", 0.25);
+                  double chance = plugin.getConfig().getDouble("chat.join-greet-chance", 0.35);
                   if (random.nextDouble() > chance) return;
 
-                  SurvivalBot bot = pickTalkativeBot(false);
+                  SurvivalBot bot = pickTalkativeBot(null);
                   if (bot == null) return;
 
-                  List<String> lines = List.of("wb", "yo", "wb " + joined.getName().toLowerCase(), "sup", "welcome");
+                  List<String> lines = List.of("wb", "yo", "wb " + joined.getName().toLowerCase(), "sup", "welcome back");
                   String msg = pickNonRepeating(lines);
                   if (msg != null) {
-                      scheduleHumanChat(bot, msg, 60L + random.nextInt(70));
+                      scheduleHumanChat(bot, msg, 55L + random.nextInt(65));
                   }
               }
 
               public void onRealPlayerDeath(Player victim) {
                   if (!plugin.getConfig().getBoolean("chat.enabled", true)) return;
-                  double chance = plugin.getConfig().getDouble("chat.death-react-chance", 0.30);
+                  double chance = plugin.getConfig().getDouble("chat.death-react-chance", 0.35);
                   if (random.nextDouble() > chance) return;
 
-                  SurvivalBot bot = pickTalkativeBot(false);
+                  SurvivalBot bot = pickTalkativeBot(null);
                   if (bot == null) return;
 
-                  List<String> lines = List.of("rip", "oof", "f", "rip lol", "noo");
+                  List<String> lines = List.of("rip", "oof", "f", "rip lol", "noo what got u");
                   String msg = pickNonRepeating(lines);
                   if (msg != null) {
-                      scheduleHumanChat(bot, msg, 40L + random.nextInt(55));
+                      scheduleHumanChat(bot, msg, 40L + random.nextInt(50));
                   }
               }
 
               public void onBotDied(SurvivalBot bot) {
                   if (!plugin.getConfig().getBoolean("chat.enabled", true)) return;
                   if (!hasRealPlayerOnline()) return;
-                  double chance = plugin.getConfig().getDouble("chat.bot-death-react-chance", 0.25);
+                  double chance = plugin.getConfig().getDouble("chat.bot-death-react-chance", 0.30);
                   if (random.nextDouble() > chance) return;
 
-                  List<String> lines = List.of("bro no way", "rip my stuff", "bruh", "welp time to rtp again", "hate dying like that");
+                  List<String> lines = List.of("bro no way", "rip my stuff", "bruh", "welp time to rtp again", "hate dying like that lol");
                   String msg = pickNonRepeating(lines);
                   if (msg != null) {
                       scheduleHumanChat(bot, msg, 35L + random.nextInt(45));
                   }
               }
 
-              /** Interactive, state-aware chat responses to real players. */
+              /** Called when a real player literally runs /tpa <bot>, /tpahere <bot>, or /trade <bot>. */
+              public void onPlayerTpOrTradeRequest(Player requester, SurvivalBot bot, String cmdRoot) {
+                  if (!plugin.getConfig().getBoolean("chat.enabled", true)) return;
+                  long now = System.currentTimeMillis();
+                  long lastSpoke = botCooldowns.getOrDefault(bot.getUniqueId(), 0L);
+                  if (now - lastSpoke < 8_000L) return;
+
+                  String reply = buildSmartTpTradeRefusal(bot);
+                  if (reply != null) {
+                      activePlayerConversations.put(requester.getUniqueId(),
+                          new ConversationLink(bot.getName().toLowerCase(Locale.ROOT), now + 45_000L));
+                      scheduleHumanChat(bot, reply, calcTypingDelayTicks(reply));
+                  }
+              }
+
+              /** Smart, memory-aware, item-aware chat responses to real players. */
               public void onRealPlayerChat(Player speaker, String rawMessage) {
                   if (!plugin.getConfig().getBoolean("chat.enabled", true)) return;
                   if (rawMessage == null || rawMessage.isBlank() || rawMessage.startsWith("/")) return;
 
                   long now = System.currentTimeMillis();
-                  long globalCd = plugin.getConfig().getLong("chat.reply-global-cooldown-seconds", 10L) * 1000L;
+                  long globalCd = plugin.getConfig().getLong("chat.reply-global-cooldown-seconds", 5L) * 1000L;
                   if (now - lastReplyAtMs < globalCd) return;
 
                   String lower = rawMessage.toLowerCase(Locale.ROOT).trim();
 
-                  // 1. Check if the player directly mentioned a specific bot's name
-                  SurvivalBot mentioned = findMentionedBot(lower);
-                  if (mentioned != null) {
-                      double mentionChance = plugin.getConfig().getDouble("chat.mention-reply-chance", 0.85);
-                      if (random.nextDouble() <= mentionChance) {
-                          String reply = buildStateAwareMentionReply(mentioned, lower, speaker.getName());
-                          if (reply != null) {
-                              lastReplyAtMs = now;
-                              scheduleHumanChat(mentioned, reply, calcTypingDelayTicks(reply));
-                              return;
+                  // 1. Direct mention of a bot name
+                  SurvivalBot targetBot = findMentionedBot(lower);
+                  boolean directlyAddressed = (targetBot != null);
+
+                  // 2. Or continuing an active 45s conversation with a bot
+                  if (targetBot == null) {
+                      ConversationLink link = activePlayerConversations.get(speaker.getUniqueId());
+                      if (link != null && link.expiresAtMs() > now) {
+                          for (SurvivalBot b : plugin.getActiveBots()) {
+                              if (b.getName().equalsIgnoreCase(link.botNameLower()) && !b.isDeadOrRespawning()) {
+                                  targetBot = b;
+                                  break;
+                              }
                           }
                       }
                   }
 
-                  // 2. Context-matched casual SMP responses
-                  double replyChance = plugin.getConfig().getDouble("chat.reply-chance", 0.45);
+                  if (directlyAddressed) {
+                      double mentionChance = plugin.getConfig().getDouble("chat.mention-reply-chance", 0.92);
+                      if (random.nextDouble() > mentionChance) return;
+
+                      String reply = buildIntelligentReply(targetBot, lower, true);
+                      if (reply != null) {
+                          lastReplyAtMs = now;
+                          activePlayerConversations.put(speaker.getUniqueId(),
+                              new ConversationLink(targetBot.getName().toLowerCase(Locale.ROOT), now + 45_000L));
+                          scheduleHumanChat(targetBot, reply, calcTypingDelayTicks(reply));
+                      }
+                      return;
+                  }
+
+                  // General chat or active follow-up
+                  double replyChance = (targetBot != null)
+                      ? 0.80
+                      : plugin.getConfig().getDouble("chat.reply-chance", 0.65);
                   if (random.nextDouble() > replyChance) return;
 
-                  SurvivalBot responder = pickTalkativeBot(false);
+                  SurvivalBot responder = (targetBot != null) ? targetBot : pickTalkativeBot(null);
                   if (responder == null) return;
 
-                  String reply = matchContextualReply(responder, lower);
+                  String reply = buildIntelligentReply(responder, lower, targetBot != null);
                   if (reply != null) {
                       lastReplyAtMs = now;
+                      activePlayerConversations.put(speaker.getUniqueId(),
+                          new ConversationLink(responder.getName().toLowerCase(Locale.ROOT), now + 45_000L));
                       scheduleHumanChat(responder, reply, calcTypingDelayTicks(reply));
                   }
               }
 
-              private String buildStateAwareMentionReply(SurvivalBot bot, String lowerMsg, String playerName) {
-                  BotBrain brain = plugin.getBrain(bot.getName());
-                  BotState st = (brain != null) ? brain.getState() : BotState.IDLE;
+              private String buildIntelligentReply(SurvivalBot bot, String lower, boolean inConversation) {
+                  // Priority 1: Smart refusal for TP / TPA / in-person trade requests
+                  if (isTpOrInPersonTradeRequest(lower)) {
+                      return buildSmartTpTradeRefusal(bot);
+                  }
 
-                  if (containsAny(lowerMsg, "wyd", "what u doing", "what are you doing", "where", "u at")) {
-                      return switch (st) {
-                          case MINING -> pickNonRepeating(List.of("just mining rn", "in a cave grinding ores", "mining cobble and iron"));
-                          case GATHER_WOOD -> pickNonRepeating(List.of("chopping wood rn", "getting logs for my base"));
-                          case BUILD_HOUSE -> pickNonRepeating(List.of("building my starter base", "putting a little house together"));
-                          case IDLE -> pickNonRepeating(List.of("chilling afk for a sec", "just taking a quick break"));
-                          case ECONOMY_CYCLE -> pickNonRepeating(List.of("checking /ah and selling stuff", "selling my loot rn"));
-                          default -> pickNonRepeating(List.of("just grinding survival", "exploring after rtp"));
-                      };
+                  // Priority 2: Specific Minecraft item discussion (checks bot's real inventory & market prices)
+                  String itemReply = buildItemAwareReply(bot, lower);
+                  if (itemReply != null) {
+                      return itemReply;
                   }
-                  if (containsWord(lowerMsg, "bot", "bots", "real", "fake", "ai")) {
-                      return pickNonRepeating(List.of("nah im just grinding lol", "bro what", "??", "im just chillin"));
-                  }
-                  if (containsWord(lowerMsg, "team", "duel", "1v1", "pvp", "tpa")) {
-                      return pickNonRepeating(List.of("maybe in a bit im grinding", "still gearing up ngl", "gimme a few mins"));
-                  }
-                  return pickNonRepeating(List.of("yo?", "yeah?", "what up", "sup", "one sec im busy"));
-              }
 
-              private String matchContextualReply(SurvivalBot bot, String lower) {
-                  if (lower.length() <= 26 && (containsAny(lower, "anyone on", "server dead", "whats up", "what's up")
-                          || containsWord(lower, "hello", "hey", "hi", "yo", "sup", "wsg", "heyy"))) {
-                      return pickNonRepeating(List.of("yo", "sup", "wsg", "hey", "im on", "chillin"));
+                  // Priority 3: Bot activity / location questions
+                  if (containsAny(lower, "wyd", "what u doing", "what are you doing", "where are you", "where u at", "whatcha doing")) {
+                      return buildStateActivityReply(bot);
                   }
-                  if (containsAny(lower, "how do i", "how to", "what command") || containsWord(lower, "commands")) {
-                      if (containsWord(lower, "sell", "money", "cash")) {
-                          return pickNonRepeating(List.of("use /sell or put stuff on /ah", "try /sell to dump loot"));
+
+                  // Priority 4: Server commands / how-to questions
+                  if (containsAny(lower, "how do i", "how to", "what command", "where do i") || containsWord(lower, "commands")) {
+                      if (containsWord(lower, "sell", "money", "cash", "rich")) {
+                          return pickNonRepeating(List.of("dump loot in /sell or list rarer stuff on /ah", "use /sell for fast money or fill /order requests"));
                       }
                       if (containsWord(lower, "home", "tp", "wild", "rtp")) {
-                          return pickNonRepeating(List.of("do /rtp then /sethome", "use /rtp to go wild"));
+                          return pickNonRepeating(List.of("do /rtp to get out in the wild then /sethome", "use /rtp then /sethome base so u dont lose ur spot"));
                       }
                       if (containsWord(lower, "sin", "sins", "afk")) {
-                          return pickNonRepeating(List.of("u get sins from /afk", "check /sinshop or /daily"));
+                          return pickNonRepeating(List.of("u earn passive sins from /afk and spend them in /sinshop or /daily", "check /sinshop or /daily, /afk gives sins"));
                       }
-                      return pickNonRepeating(List.of("type /commands it shows everything", "check the boards at spawn"));
+                      if (containsWord(lower, "team", "teams", "clan", "guild")) {
+                          return pickNonRepeating(List.of("use /teams to make or join one, u get a team vault too", "check /teams gui"));
+                      }
+                      return pickNonRepeating(List.of("type /commands it lists all of em", "check the boards at spawn or do /commands"));
                   }
-                  if (containsAny(lower, "who has", "need iron", "need diamond", "check ah", "/ah")
-                          || containsWord(lower, "selling", "buy", "buying", "trade")) {
-                      return pickNonRepeating(List.of("check /ah", "i threw some stuff on ah earlier", "try making a /order", "im saving mine rn"));
+
+                  // Priority 5: Bot accusation
+                  if (containsWord(lower, "bot", "bots", "fake", "ai", "npc")) {
+                      return pickNonRepeating(List.of("nah im just chilling mining lol", "bro what lol", "?? im just grinding", "nah just playing survival"));
                   }
-                  if (containsAny(lower, "fight me") || containsWord(lower, "duel", "1v1", "pvp")) {
-                      return pickNonRepeating(List.of("im not geared yet lol", "maybe later", "try /rtpq", "still in starter gear"));
+
+                  // Priority 6: PvP / duel / team requests
+                  if (containsAny(lower, "fight me", "want to duel", "wanna duel") || containsWord(lower, "duel", "1v1", "pvp")) {
+                      return pickNonRepeating(List.of("im not geared for pvp yet lol try /rtpq", "still working on armor ngl maybe later", "nah im busy grinding mats rn"));
                   }
-                  if (containsAny(lower, "lets go") || containsWord(lower, "gg", "nice", "clutch")) {
-                      return pickNonRepeating(List.of("gg", "W", "nice"));
+                  if (containsAny(lower, "join my team", "need a team", "want to team", "wanna team")) {
+                      return pickNonRepeating(List.of("im rolling solo for now maybe later", "already setting up my own base rn ty tho"));
                   }
-                  if (containsWord(lower, "ty", "thanks", "thx", "tysm")) {
-                      return pickNonRepeating(List.of("np", "yw", "all good"));
+
+                  // Priority 7: Greetings / social cues
+                  if (lower.length() <= 28 && (containsAny(lower, "anyone on", "server dead", "whats up", "what's up", "how is everyone")
+                          || containsWord(lower, "hello", "hey", "hi", "yo", "sup", "wsg", "heyy"))) {
+                      return pickNonRepeating(List.of("yo whats good", "sup", "wsg", "hey just out mining", "im on, grinding survival"));
                   }
-                  if (containsWord(lower, "lag", "lagging", "laggy")) {
-                      return pickNonRepeating(List.of("feels fine for me", "my ping is chill", "probably ur wifi lol"));
+                  if (containsAny(lower, "lets go", "less go") || containsWord(lower, "gg", "nice", "clutch", "w")) {
+                      return pickNonRepeating(List.of("gg", "W", "nicee", "clean"));
+                  }
+                  if (containsWord(lower, "ty", "thanks", "thx", "tysm", "appreciate")) {
+                      return pickNonRepeating(List.of("np", "yw", "all good", "anytime"));
+                  }
+                  if (containsWord(lower, "lag", "lagging", "laggy", "ping")) {
+                      return pickNonRepeating(List.of("feels smooth for me rn", "my ping is chill", "seems fine on my end"));
+                  }
+
+                  // If directly addressed or mid-conversation, always give a natural grounded reply
+                  if (inConversation) {
+                      return pickNonRepeating(List.of(
+                          "mb im focused on mining rn",
+                          "fr tho",
+                          "yeah im just grinding out here",
+                          "true, gotta stack up money first",
+                          "one sec inventory is packed"
+                      ));
                   }
                   return null;
+              }
+
+              private boolean isTpOrInPersonTradeRequest(String lower) {
+                  return containsAny(lower,
+                      "tp to", "tp me", "tpa", "tpahere", "teleport", "accept tp",
+                      "come to spawn", "come spawn", "meet at spawn", "meet me",
+                      "trade me", "wanna trade", "want to trade", "lets trade", "can we trade",
+                      "can i tp", "can u tp", "come here", "bring it to me", "drop it for me"
+                  );
+              }
+
+              private String buildSmartTpTradeRefusal(SurvivalBot bot) {
+                  BotBrain brain = plugin.getBrain(bot.getName());
+                  BotState st = (brain != null) ? brain.getState() : BotState.MINING;
+
+                  List<String> pool = new ArrayList<>();
+                  pool.add("cant tp rn im busy, just check /ah or put up a /order");
+                  pool.add("mb i dont accept random tps lol, throw an /order up and ill fill it if i can");
+                  pool.add("sorry cant trade in person rn im busy, ill list extras on /ah later");
+                  pool.add("cant leave my spot rn sorry, use /ah or /order");
+
+                  switch (st) {
+                      case MINING -> {
+                          pool.add("mb cant tp rn im deep in a cave mining, just use /ah");
+                          pool.add("cant accept tpa rn im in the middle of mining with loot on me");
+                      }
+                      case BUILD_HOUSE -> {
+                          pool.add("sorry busy building my base rn cant tp, check /ah");
+                          pool.add("cant come trade rn im mid build lol, put a /order up");
+                      }
+                      case GATHER_WOOD -> {
+                          pool.add("busy chopping wood for my base rn, cant tp sorry");
+                      }
+                      default -> {
+                          pool.add("busy grinding rn cant take tps, just list or buy on /ah");
+                      }
+                  }
+                  return pickNonRepeating(pool);
+              }
+
+              private String buildItemAwareReply(SurvivalBot bot, String lower) {
+                  // Check high-tier / special SMP items first
+                  if (containsWord(lower, "netherite", "debris", "scrap")) {
+                      return pickNonRepeating(List.of("nah im nowhere near netherite yet lol", "check /ah for netherite, im still on iron/diamond"));
+                  }
+                  if (containsWord(lower, "spawner", "spawners", "shulker", "shulkers", "totem", "totems", "crystal", "crystals", "elytra")) {
+                      return pickNonRepeating(List.of("check /ah or /sinshop for that", "haven't got any of those yet, people list em on /ah sometimes", "try making a /order for it"));
+                  }
+                  if (containsWord(lower, "mending", "enchant", "enchants", "enchanted")) {
+                      return pickNonRepeating(List.of("check /ah or /itemshop for gear", "im saving up for better enchants too"));
+                  }
+
+                  // Map keywords to actual Materials in bot inventory & market-prices
+                  Material mat = detectMentionedMaterial(lower);
+                  if (mat == null) return null;
+
+                  String niceName = mat.name().toLowerCase(Locale.ROOT).replace('_', ' ');
+                  int owned = bot.countItem(mat);
+                  int marketUnit = plugin.getConfig().getInt("economy.market-prices." + mat.name(), 0);
+                  boolean askingPrice = containsAny(lower, "how much", "price", "worth", "going for", "cost");
+                  boolean askingToBuy = containsAny(lower, "selling", "buy", "need ", "got any", "anyone have", "who has");
+
+                  if (askingPrice && marketUnit > 0) {
+                      int low = Math.max(1, (int) Math.round(marketUnit * 1.15));
+                      int high = Math.max(low + 5, (int) Math.round(marketUnit * 1.55));
+                      return pickNonRepeating(List.of(
+                          niceName + " usually goes around $" + low + "-$" + high + " each on /ah",
+                          "prob like $" + low + " to $" + high + " per " + niceName + " on ah rn"
+                      ));
+                  }
+
+                  if (askingToBuy) {
+                      if (owned >= 6) {
+                          return pickNonRepeating(List.of(
+                              "i got like " + owned + " " + niceName + " rn, might throw some on /ah in a bit",
+                              "got " + owned + " " + niceName + " on me, ill list extras on /ah when im done grinding",
+                              "im holding onto my " + niceName + " for now but check /ah or make a /order"
+                          ));
+                      } else if (owned > 0) {
+                          return pickNonRepeating(List.of(
+                              "only got " + owned + " " + niceName + " rn keeping it for myself lol",
+                              "barely have any " + niceName + " myself, try /ah or /order"
+                          ));
+                      } else {
+                          return pickNonRepeating(List.of(
+                              "nah im out of " + niceName + " rn, check /ah",
+                              "dont have any " + niceName + " on me, put up a /order someone will fill it"
+                          ));
+                      }
+                  }
+
+                  if (containsWord(lower, "pick", "pickaxe", "axe", "sword", "armor")) {
+                      return pickNonRepeating(List.of("u can grab starter gear from /itemshop or check /ah", "still rocking iron tools while i grind"));
+                  }
+                  return null;
+              }
+
+              private Material detectMentionedMaterial(String lower) {
+                  if (containsWord(lower, "diamond", "diamonds", "dia")) return Material.DIAMOND;
+                  if (containsWord(lower, "iron", "ingot", "ingots")) return Material.RAW_IRON;
+                  if (containsWord(lower, "gold")) return Material.RAW_GOLD;
+                  if (containsWord(lower, "emerald", "emeralds")) return Material.EMERALD;
+                  if (containsWord(lower, "coal")) return Material.COAL;
+                  if (containsWord(lower, "copper")) return Material.RAW_COPPER;
+                  if (containsWord(lower, "redstone")) return Material.REDSTONE;
+                  if (containsWord(lower, "lapis")) return Material.LAPIS_LAZULI;
+                  if (containsWord(lower, "obsidian", "obby")) return Material.OBSIDIAN;
+                  if (containsWord(lower, "wood", "log", "logs", "oak", "planks")) return Material.OAK_LOG;
+                  if (containsWord(lower, "cobble", "cobblestone", "stone")) return Material.COBBLESTONE;
+                  return null;
+              }
+
+              private String buildStateActivityReply(SurvivalBot bot) {
+                  BotBrain brain = plugin.getBrain(bot.getName());
+                  BotState st = (brain != null) ? brain.getState() : BotState.MINING;
+                  return switch (st) {
+                      case MINING -> pickNonRepeating(List.of("just mining ores rn", "out here grinding cobble and iron", "mining for /sell money"));
+                      case GATHER_WOOD -> pickNonRepeating(List.of("chopping trees for my base", "gathering logs rn"));
+                      case BUILD_HOUSE -> pickNonRepeating(List.of("putting my starter base together", "building a little cabin off rtp"));
+                      case ECONOMY_CYCLE -> pickNonRepeating(List.of("dumping loot in /sell and checking /ah", "listing some stuff on /ah rn"));
+                      case IDLE -> pickNonRepeating(List.of("taking a quick breather before mining again", "chilling for a sec"));
+                      default -> pickNonRepeating(List.of("just grinding survival out in the wild", "exploring after /rtp"));
+                  };
               }
 
               private SurvivalBot findMentionedBot(String lowerMsg) {
@@ -2085,15 +2887,16 @@ jobs:
                   return null;
               }
 
-              private SurvivalBot pickTalkativeBot(boolean includeQuiet) {
+              private SurvivalBot pickTalkativeBot(UUID excludeUuid) {
                   long now = System.currentTimeMillis();
                   List<SurvivalBot> candidates = new ArrayList<>();
                   for (SurvivalBot bot : plugin.getActiveBots()) {
                       if (bot.isDeadOrRespawning()) continue;
+                      if (excludeUuid != null && bot.getUniqueId().equals(excludeUuid)) continue;
                       Personality p = personalities.getOrDefault(bot.getUniqueId(), Personality.CHILL);
-                      if (!includeQuiet && p == Personality.QUIET && random.nextInt(10) > 0) continue;
+                      if (p == Personality.QUIET && random.nextInt(8) > 0) continue;
                       long lastSpoke = botCooldowns.getOrDefault(bot.getUniqueId(), 0L);
-                      if (now - lastSpoke < 30_000L) continue;
+                      if (now - lastSpoke < 18_000L) continue;
                       candidates.add(bot);
                   }
                   if (candidates.isEmpty()) return null;
@@ -2101,9 +2904,8 @@ jobs:
               }
 
               private long calcTypingDelayTicks(String text) {
-                  // Realistic human reading + typing delay: 2.2s to 6.5s
-                  int baseTicks = 44 + text.length() * 2 + random.nextInt(45);
-                  return Math.min(130L, baseTicks);
+                  int baseTicks = 36 + text.length() * 2 + random.nextInt(38);
+                  return Math.min(115L, baseTicks);
               }
 
               private void scheduleHumanChat(SurvivalBot bot, String message, long delayTicks) {
@@ -2128,7 +2930,7 @@ jobs:
 
               private void rememberMessage(String msg) {
                   recentMessages.addLast(msg);
-                  while (recentMessages.size() > 25) {
+                  while (recentMessages.size() > 30) {
                       recentMessages.removeFirst();
                   }
               }
